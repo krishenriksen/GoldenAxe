@@ -12,7 +12,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.IO;
 using SkiaSharp;
-using DTC.Core;
 using NUnit.Framework;
 
 namespace GoldenAxe.Tests;

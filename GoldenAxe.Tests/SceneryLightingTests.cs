@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using DTC.Core;
 using NUnit.Framework;
 
 namespace GoldenAxe.Tests;

@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Reflection;
-using Avalonia.Input;
 using NUnit.Framework;
 
 namespace GoldenAxe.Tests;
@@ -19,7 +18,7 @@ public class SaveGameTests
         m_folder = Path.Combine(Path.GetTempPath(), "GoldenAxeTests-" + Guid.NewGuid().ToString("N"));
         m_file = Path.Combine(m_folder, "save.json");
         m_store = new SaveGameStore(m_file);
-        m_campaign = new Campaign(sound: false, m_store);
+        m_campaign = new Campaign(m_store);
     }
 
     [TearDown]

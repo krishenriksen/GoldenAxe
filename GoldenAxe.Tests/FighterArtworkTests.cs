@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using DTC.Core;
 using NUnit.Framework;
 using SkiaSharp;
 

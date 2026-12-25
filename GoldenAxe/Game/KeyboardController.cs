@@ -5,9 +5,10 @@
 // THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND.
 using System;
 using System.Collections.Generic;
-using Avalonia.Input;
 
 namespace GoldenAxe;
+
+internal enum Key { None, Left, Right, Up, Down, S, LeftCtrl, RightCtrl, D, Space, LeftShift, RightShift, A, Tab, P, F5, F9, Escape }
 
 /// <summary>
 /// Converts held keys and fresh button presses into game input.

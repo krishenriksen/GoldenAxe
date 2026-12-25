@@ -10,10 +10,8 @@
     <WasmEnableWebcil>false</WasmEnableWebcil>
     <WasmBuildNative>false</WasmBuildNative>
   </PropertyGroup>
+  <Import Project="../GoldenAxe/GameSources.props" />
   <ItemGroup>
-    <Compile Include="../GoldenAxe/Game/*.cs" Exclude="../GoldenAxe/Game/ArcadeAudio.cs;../GoldenAxe/Game/Gamepad*.cs"/>
-    <Compile Include="../GoldenAxe/Campaign.cs;../GoldenAxe/SaveGameStore.cs;../GoldenAxe/HeroPreference.cs"/>
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.3"/>
     <EmbeddedResource Include="data.zip" LogicalName="data.zip"/>
   </ItemGroup>
 </Project>

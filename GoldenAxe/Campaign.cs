@@ -11,8 +11,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Avalonia.Input;
-using DTC.Core;
 
 namespace GoldenAxe;
 
@@ -26,12 +24,11 @@ internal sealed class Campaign : IDisposable
     private readonly ArcadeData[] m_areas = new ArcadeData[ArcadeData.AreaCount];
     private ArcadeData m_data;
     private Game m_game;
-    private ArcadeAudio m_audio;
+    private readonly ICampaignAudio m_audio;
     private ArcadeRenderer m_renderer;
     private CodedController m_controller;
     private readonly KeyboardController m_keyboard = new();
     private readonly HashSet<Key> m_pressedKeys = [];
-    private readonly HashSet<Key> m_gamepadKeys = [];
     private readonly PixelScreenData m_arcade;
     private PixelScreenData m_wide;
     private readonly int[] m_card = new int[ArcadeData.Width * ArcadeData.Height];
@@ -54,7 +51,6 @@ internal sealed class Campaign : IDisposable
     private bool ShowingAlbum => m_map != null && m_map is not RiftMap && m_game.RescuingCaptives;
     private double AlbumBrightness => Math.Clamp(1 - (m_mapSeconds - m_albumFadeAt) / 0.8, 0, 1);
     private PauseScreen m_pause = new();
-    private readonly bool m_browser;
     private readonly SaveGameStore m_saveGame;
     private AreaCheckpoint m_checkpoint;
     private double m_savedSeconds;
@@ -72,19 +68,16 @@ internal sealed class Campaign : IDisposable
     private bool IsInteractive => m_controller == null;
     private bool CanSave => m_onlineControllers == null && IsInteractive && CanPause && m_map == null && !m_game.Complete && !m_game.GameOver;
 
-    public void SetKey(Key key, bool down) => SetKey(key, down, m_pressedKeys, m_gamepadKeys);
-
-    public void SetGamepadKey(Key key, bool down) => SetKey(key, down, m_gamepadKeys, m_pressedKeys);
-
-    private void SetKey(Key key, bool down, HashSet<Key> source, HashSet<Key> other)
+    // The browser combines keyboard, touch and gamepad presses before sending them.
+    public void SetKey(Key key, bool down)
     {
         if (!down)
         {
-            if (source.Remove(key) && !other.Contains(key))
+            if (m_pressedKeys.Remove(key))
                 m_keyboard.SetKey(key, false);
             return;
         }
-        if (!source.Add(key) || other.Contains(key))
+        if (!m_pressedKeys.Add(key))
             return;
         // These must come first: any other key starts the title, leaves the demo or fades the album.
         if (key == Key.F5)
@@ -118,7 +111,6 @@ internal sealed class Campaign : IDisposable
     public void ClearInput()
     {
         m_pressedKeys.Clear();
-        m_gamepadKeys.Clear();
         m_keyboard.Clear();
     }
 
@@ -130,9 +122,9 @@ internal sealed class Campaign : IDisposable
         m_map?.Dispose();
     }
 
-    public Campaign(bool sound, SaveGameStore saveGame = null, bool browser = false)
+    public Campaign(SaveGameStore saveGame = null, ICampaignAudio audio = null)
     {
-        m_browser = browser;
+        m_audio = audio;
         m_saveGame = saveGame ?? new SaveGameStore(SaveGameStore.DefaultFile);
         LoadArea(0);
         m_pixels = m_arcade = new PixelScreenData(ArcadeData.Width, ArcadeData.Height, m_data.Palette);
@@ -143,7 +135,6 @@ internal sealed class Campaign : IDisposable
         m_animatedTitle = m_title == null ? AnimatedTitle.Load(m_data) : null;
         if (m_title == null && m_animatedTitle == null)
             m_title = ArcadeTitleCard.Load("title.png", m_data.Palette.Length);
-        m_audio = sound ? ArcadeAudio.TryOpen() : null;
         StartCycle();
     }
 
@@ -158,7 +149,7 @@ internal sealed class Campaign : IDisposable
 
     internal RiftMap Crossing => m_map as RiftMap;
 
-    internal ArcadeParchment Parchment => m_browser ? m_map as ArcadeParchment : null;
+    internal ArcadeParchment Parchment => m_map as ArcadeParchment;
     internal int MapIndex => m_data.AreaIndex;
 
     internal HeroSelection Selection => m_selection;
@@ -421,7 +412,7 @@ internal sealed class Campaign : IDisposable
     {
         if (m_game.AreaIndex + 1 == m_areas.Length)
         {
-            if (m_browser && IsInteractive)
+            if (IsInteractive)
             {
                 m_map = new RiftMap(0);
                 m_mapSeconds = m_accumulator = 0;
@@ -455,7 +446,7 @@ internal sealed class Campaign : IDisposable
     private void LoadCheckpoint()
     {
         // Read first, so a missing or damaged save leaves the current screen alone.
-        if (m_saveGame.Load() is not { } checkpoint || !m_browser && RiftCampaign.Includes(checkpoint.Area))
+        if (m_saveGame.Load() is not { } checkpoint)
             return;
         if (m_pause.Paused)
             m_audio?.SetPaused(false);
@@ -524,7 +515,7 @@ internal sealed class Campaign : IDisposable
     {
         m_data = RiftCampaign.Includes(area) ? m_areas[0].RiftArea(area) :
             m_areas[area] ??= new ArcadeData(ArcadeData.AssetDirectory, area);
-        m_renderer = new ArcadeRenderer(m_data) { BrowserPresentation = m_browser };
+        m_renderer = new ArcadeRenderer(m_data) { BrowserPresentation = true };
         m_fadePalettes = null;
     }
 

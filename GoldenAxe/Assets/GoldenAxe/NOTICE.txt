@@ -90,12 +90,11 @@ The Stage 7 camera audit also exposed an uncaptured underside beginning at world
 trace. The capture matches all 144 sampled cells already present in that region.
 Three missing pen patterns were appended to tiles.png as atlas IDs 8192–8194.
 
-These extracted JSON/PNG assets are bundled with the repository and copied into
-build and publish output. No upstream TypeScript source is included in the
-application. Native code uses the documented extracted format.
+The browser build packs the extracted JSON and PNG assets into the WebAssembly
+client. No upstream TypeScript source is included in the application.
 
 The original Sega assets remain separate from this repository's source-code license.
-There is no runtime download or browser dependency.
+The client loads the bundled game data without contacting the upstream project.
 
 Tyris's 7-9 potion spells are reconstructed at runtime in TyrisMagic.cs using the
 original bundled artwork. Sprite families, palettes and visibility windows follow

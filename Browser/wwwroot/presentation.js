@@ -1,4 +1,4 @@
-// The mask and the figures come from the same world-space renderer as the desktop game.
+// The mask and the figures share the same world-space projection.
 // Composite at display resolution so the backdrop never goes through the sprite palette.
 import {drawHud,drawActors,measurePoses} from './detail.js';
 import {drawSurf} from './surf.js';

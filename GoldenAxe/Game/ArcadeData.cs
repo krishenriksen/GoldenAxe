@@ -12,9 +12,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Reflection;
-using DTC.Core;
-using DTC.Core.Extensions;
 using Newtonsoft.Json.Linq;
 using SkiaSharp;
 
@@ -25,7 +22,7 @@ namespace GoldenAxe;
 /// Coordinates, frame offsets and animation addresses retain the ROM's units.
 /// </summary>
 /// <remarks>
-/// Private assets are loaded once per screensaver instance and never downloaded at runtime.
+/// The client unpacks the bundled game data once at startup.
 /// </remarks>
 internal sealed class ArcadeData
 {
@@ -39,7 +36,7 @@ internal sealed class ArcadeData
     public const int MaxViewWidth = 1024;
     public const int Height = 224;
     public static string AssetDirectory => Path.Combine(AppContext.BaseDirectory, "Assets", "GoldenAxe");
-    public static string LocalAssetDirectory => Path.Combine(Assembly.GetEntryAssembly().GetAppSettingsPath().FullName, "GoldenAxe");
+    public static string LocalAssetDirectory => "/preferences/GoldenAxe";
     public static readonly string[] RequiredFiles = ["sprites.json", "sprites-0.png", "tiles.png", "level1.json", "level2.json", "level3.json", "level4.json", "level5.json", "magic.json"];
     public static bool IsAvailable => RequiredFiles.All(f => f.EndsWith(".json", StringComparison.Ordinal)
         ? ArcadeJson.Exists(Path.Combine(AssetDirectory, f))

@@ -2,7 +2,10 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices.JavaScript;
-using Avalonia.Input;
+using System.Runtime.Versioning;
+
+[assembly: SupportedOSPlatform("browser")]
+
 namespace GoldenAxe;
 
 internal static partial class Port
@@ -19,7 +22,7 @@ internal static partial class Port
         Directory.CreateDirectory(Path.GetDirectoryName(SaveGameStore.DefaultFile)!);
         if (save.Length > 0) File.WriteAllText(SaveGameStore.DefaultFile, save);
         if (hero.Length > 0) File.WriteAllText(Path.Combine(Path.GetDirectoryName(SaveGameStore.DefaultFile)!, "hero.txt"), hero);
-        game = new Campaign(true, browser: true);
+        game = new Campaign(audio: new ArcadeAudio());
     }
     [JSExport]
     public static void Input(string name, bool down)
@@ -207,11 +210,10 @@ internal static partial class Port
         fixed (int* p = pixels) return (int)p;
     }
 }
-internal sealed partial class ArcadeAudio : IDisposable
+internal sealed partial class ArcadeAudio : ICampaignAudio
 {
     int track;
     float gain;
-    public static ArcadeAudio TryOpen() => new();
     [JSImport("effect", "host")] static partial void Effect(int id, double pan, double volume);
     [JSImport("music", "host")] static partial void Music(int id, double volume, double start, double end);
     [JSImport("pause", "host")] internal static partial void Pause(bool paused);

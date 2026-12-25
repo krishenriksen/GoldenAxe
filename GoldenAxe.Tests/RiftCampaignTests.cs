@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using Avalonia.Input;
 using NUnit.Framework;
 
 namespace GoldenAxe.Tests;
@@ -223,7 +222,7 @@ public class RiftCampaignTests
         var store = new SaveGameStore(Path.Combine(dir, "save.json"));
         try
         {
-            using var campaign = new Campaign(false, store, browser: true);
+            using var campaign = new Campaign(store);
             foreach (int area in new[] { 10, 11, 12, 13, 15, 17, 19, 21, 0 })
             {
                 var checkpoint = new AreaCheckpoint(area, 1, 24, 1, 2, Difficulty.Hard);
@@ -240,7 +239,7 @@ public class RiftCampaignTests
     [Test]
     public void ThreePlayerRoomContinuesAfterAlbumAndFinishesAfterEpilogue()
     {
-        using var campaign = new Campaign(false, browser: true);
+        using var campaign = new Campaign();
         campaign.StartOnline(2, 0, (int)Difficulty.Hard, 715, 1);
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         var type = typeof(Campaign);

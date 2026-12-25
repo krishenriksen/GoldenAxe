@@ -2,7 +2,7 @@
 
 Play **21 stages** solo or with **two or three players** in separate browsers. Take Ax Battler, Tyris Flare and Gilius Thunderhead through the original nine stages, then sail for the island and follow the lighthouse north in **The Hollow Sun**.
 
-[Play in a browser](#play-in-a-browser) · [Online co-op](#online-co-op) · [Game previews](#game-previews) · [Controls](#controls-and-difficulty) · [Campaign guide](#campaign-guide) · [Desktop](#desktop)
+[Play in a browser](#play-in-a-browser) · [Online co-op](#online-co-op) · [Game previews](#game-previews) · [Controls](#controls-and-difficulty) · [Campaign guide](#campaign-guide) · [Hosting](#hosting-options)
 
 [![Three players fighting together in the Stage 1 forest, with separate magic meters and health bars](img/browser/three-player-coop.webp)](img/browser/three-player-coop.webp)
 
@@ -10,7 +10,7 @@ Play **21 stages** solo or with **two or three players** in separate browsers. T
 
 ## Play in a browser
 
-The `visual-overhaul` branch includes the browser game and its co-op server. One person hosts the game. Everyone else just needs a browser and the server address.
+The `visual-overhaul` branch is browser-only. It includes a WebAssembly game client and a co-op server. One person hosts the game. Everyone else just needs a browser and the server address.
 
 With Git and Docker Compose installed, start a fresh copy with these commands.
 
@@ -58,7 +58,7 @@ Watch the shadows move around the campfire, the surf break below Turtle Village 
 | Island expansion | 10–12 | Three battlefields, thirteen encounters and the Forge Bull |
 | The Hollow Sun | 13–21 | Five battles, four playable camps and two new bosses |
 
-Both expansions start automatically in the browser, including in an online room. Finish Stage 9 and watch or skip the victory album. The same party and difficulty carry over to the island and then to the north. The desktop game and browser autoplay demo end with the original campaign.
+Both expansions start automatically in the browser, including in an online room. Finish Stage 9 and watch or skip the victory album. The same party and difficulty carry over to the island and then to the north. The autoplay demo ends after the original campaign.
 
 ### Beyond the victory album
 
@@ -125,7 +125,7 @@ The included server synchronizes inputs over WebSockets at 60 ticks per second. 
 
 ### Build without Docker
 
-Install the .NET 8 SDK, Python 3 with Pillow, and Node.js. The browser project uses the game sources and existing assets directly. It does not require the desktop submodules. Run these commands from the project folder.
+Install the .NET 8 SDK, Python 3 with Pillow, and Node.js. The browser project uses the game sources and assets in `GoldenAxe/` directly. Run these commands from the project folder.
 
 ```sh
 python3 Browser/pack.py
@@ -137,48 +137,15 @@ dotnet BrowserServer.dll --urls http://0.0.0.0:8088
 
 Open [the local game](http://127.0.0.1:8088/). For solo play on a static web server, serve the contents of `dist/wwwroot` and set the MIME type for `.wasm` to `application/wasm`. The packer converts PNGs and decompresses Brotli data before compilation. Run it again after changing the assets. See the [asset notice](GoldenAxe/Assets/GoldenAxe/NOTICE.txt) for credits and usage information.
 
-## Desktop
+### Development and tests
 
-The [upstream desktop releases](https://github.com/deanthecoder/GoldenAxe/releases/latest) cover the original nine-stage campaign. For the HD graphics shown above, online co-op and both expansions, [run this branch in a browser](#play-in-a-browser).
+The solution contains the WebAssembly client in [Browser](Browser), the WebSocket server in [BrowserServer](BrowserServer) and the [gameplay tests](GoldenAxe.Tests). The client and test runner compile the same C# game sources through [GameSources.props](GoldenAxe/GameSources.props).
 
-- **Windows x64** — Run the installer or unzip the portable version.
-- **Mac** — Open the disk image for Apple Silicon or Intel and drag Golden Axe into Applications.
-- **Linux x64** — Extract the archive and run `./GoldenAxe` from the extracted folder.
-
-<details>
-<summary>Desktop controls, display settings and macOS launch help</summary>
-
-The desktop build on this branch uses a 400 × 224 widescreen view. Toggle fullscreen with **Alt + Enter** on Windows or Linux, or **Command + Return** on Mac.
-
-Plug in a controller at any time. Its name appears briefly in the corner. If you have several connected, press a button or move the stick or D-pad on the one you want to use.
-
-For USB controllers without an SDL mapping, try buttons 1, 2 and 3 for attack, magic and jump. Button 5 acts as the left shoulder. Back and Start use buttons 7 and 8, or 9 and 10 on controllers with ten or more buttons. Physical labels vary by model.
-
-CRT is on by default and softens horizontal pixel transitions while adding scanlines and subtle RGB phosphor stripes. Original shows the unfiltered pixels. The effect fades out at small window sizes to avoid banding.
-
-Leave the title screen idle for 15 seconds to watch a hero play. Press Attack during autoplay to return to the title. Launch with `--mute` for quiet play.
-
-There is one save slot. F5 works during play or while paused and keeps the health, lives and potions you had when you entered the area. **SAVED** briefly appears when the save succeeds. Saving in camp records the start of the area you just finished. F9 works on any screen and replaces the current game without asking.
-
-### If macOS blocks Golden Axe on first launch
-
-Only use these steps for a copy you downloaded directly from [the upstream GitHub Releases](https://github.com/deanthecoder/GoldenAxe/releases/latest), and only if you trust the download.
-
-1. Try opening Golden Axe from **Applications**.
-2. If macOS says it can't verify the developer or check the app for malicious software, dismiss the alert. Open **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** for Golden Axe.
-3. Confirm the prompt and authenticate if asked. This allows this copy of the app without turning off Gatekeeper. If **Open Anyway** isn't shown, try opening the app again and return to Settings. The button is only available for about an hour after an attempt.
-
-If macOS says the app **will damage your computer** or that it **is damaged**, don't override the warning. See [Apple's guide to opening apps safely](https://support.apple.com/en-gb/102445).
-
-</details>
-
-### Earlier desktop previews
-
-[Dragon ride](img/dragon-ride.webp) · [Dragon summon](img/tyris-dragon.webp) · [Moving shadows](img/shadows.gif) · [Turtle Village surf](img/turtle-surf.gif) · [Camp frog](img/golden-axe-camp-frog.gif)
+Run `dotnet test GoldenAxe.Tests -c Release` with the .NET 8 SDK. The tests read the bundled source images directly. To check the full browser build, run `docker compose build`. To build the solution with the SDK, run `python3 Browser/pack.py` first so the client can embed its data.
 
 ## Credits
 
-[Dean Edis](https://github.com/deanthecoder/GoldenAxe) built the C# recreation, originally as a playable screensaver for [G33kShell](https://github.com/deanthecoder/G33kShell). His other projects include [Wolfenshine](https://github.com/deanthecoder/Wolfenshine), a C# recreation of Wolfenstein 3D.
+[Dean Edis](https://github.com/deanthecoder/GoldenAxe) built the original C# recreation.
 
 [Kris Henriksen](https://github.com/krishenriksen) brought the game to the browser with WebAssembly. This fork adds widescreen play, online co-op, the HD presentation and both expansions. Development included help from OpenAI Codex.
 

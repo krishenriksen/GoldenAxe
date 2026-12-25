@@ -1,4 +1,4 @@
-"""Prepare the desktop game's data for the browser without native runtime codecs."""
+"""Pack the game data for WebAssembly without native runtime codecs."""
 from pathlib import Path
 import shutil
 import struct

@@ -10,8 +10,6 @@
 // THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND.
 
 using System;
-using DTC.Core;
-using DTC.Core.Extensions;
 
 namespace GoldenAxe;
 

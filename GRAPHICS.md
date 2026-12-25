@@ -30,7 +30,7 @@ The browser combines a cached background painting, the game’s lighting and ter
 
 ## Story maps
 
-The four story screens and the victory album share a new parchment painting. The browser draws each red route as a vector path and reveals it under the quill using the arcade ink tiles. The narration uses the original line breaks and reveal times. The desktop game and custom map recordings keep their original artwork.
+The four story screens and the victory album share a new parchment painting. The browser draws each red route as a vector path and reveals it under the quill using the arcade ink tiles. The narration uses the original line breaks and reveal times. Custom map recordings keep their original artwork.
 
 To check the sequence, watch the turtle appear on the second map and the eagle on the fourth. Pause during the quill animation, then resume and skip. After the rescue, check that the photos land over the parchment and fade with it.
 
@@ -51,5 +51,5 @@ The browser uses painted frames for fire walls, fireballs, eruptions of rock and
 - **Animation consistency.** Check weapon lengths, fingers, saddle contact, outlines and body proportions frame by frame. The automated checks catch missing frames and empty cells. They cannot judge how well one painted pose flows into the next.
 - **Scenery.** Some transitions blend between different perspectives. The paintings approximate the original terrain. Check jumps and narrow edges in a full playthrough. Most distant waves, clouds and waterfalls are painted into the background.
 - **Effects.** Large mirrored eruption components, meteor rims and some short transition frames still use source pixels. The browser also retains the original renderer for unmapped frames. Detailed particles and color filters can be expensive on mobile browsers.
-- **Other screens.** Pause text, dialogue boxes and the individual victory photos retain their arcade artwork. The desktop renderer retains its own drawing path.
+- **Other screens.** Pause text, dialogue boxes and the individual victory photos retain their arcade artwork.
 - **Loading.** The browser decodes all sheets up front. Measure cold starts and memory on older phones before adding more. Stage-specific preloading could reduce the initial download.

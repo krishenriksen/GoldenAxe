@@ -12,7 +12,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using DTC.Core;
 
 namespace GoldenAxe;
 
@@ -146,13 +145,16 @@ internal sealed partial class ArcadeRenderer
             if (m_scenery?.Camp != game.IsCamp)
                 m_scenery = new SceneryLighting(m_data, game.IsCamp);
             m_surfaces = screen.BeginScenery(screen.Palette[m_data.White].R, BrowserPresentation);
-            if (m_paintedWidth != screen.Width)
+            if (BrowserPresentation)
             {
-                m_painting = new PaintedStage(m_data, screen.Width, BrowserPresentation);
-                m_paintedWidth = screen.Width;
+                if (m_paintedWidth != screen.Width)
+                {
+                    m_painting = new PaintedStage(m_data, screen.Width);
+                    m_paintedWidth = screen.Width;
+                }
+                m_painting.Prepare((int)u, v, game.IsCamp, effectOpacity);
+                screen.Painting = m_painting;
             }
-            m_painting.Prepare((int)u, v, game.IsCamp, effectOpacity);
-            screen.Painting = m_painting;
         }
         var drawSky = m_data.Sky != null && !game.IsCamp;
         if (drawSky)
