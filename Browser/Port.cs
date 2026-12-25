@@ -30,12 +30,14 @@ internal static partial class Port
     }
 
     // Card, opacity and subtitle/difficulty, followed by three back-to-front figures.
+    // In gameplay, 3..6 describe the surf and 7..14 the terrain panorama and fade.
     // Slots 18..33 describe the painting, 34..69 the HUD, and 70 onward the actor list.
     static readonly int[] view = GC.AllocateArray<int>(72 + FighterArtwork.Limit * 10, pinned: true);
     [JSExport] public static unsafe int Presentation()
     {
         var (card, opacity) = game.Artwork;
         view[0] = (int)card;
+        view[3] = 0;
         view[1] = (int)Math.Round(opacity * 255);
         view[2] = (int)Math.Round(AnimatedTitle.SubtitleOpacity(game.TitleTick) * 255);
         if (game.Selection is { } selection)
@@ -56,9 +58,24 @@ internal static partial class Port
         }
         var art = game.Painting;
         view[18] = art?.Count ?? 0;
+        if (card == Campaign.Card.None)
+        {
+            view[14] = art?.Fade ?? 0;
+            view[7] = 0;
+            if (art?.Crossing is { } crossing)
+            {
+                view[7] = crossing.Art + 1;
+                view[8] = crossing.X + art.ShiftX;
+                view[9] = crossing.Y + art.ShiftY;
+                view[10] = crossing.Width;
+                view[11] = crossing.Height;
+                view[12] = crossing.FadeLeft;
+                view[13] = crossing.FadeRight;
+            }
+        }
         if (art != null)
         {
-            view[19] = art.Night ? 1 : 0;
+            view[19] = art.Night ? (game.DisplayGame?.AreaIndex ?? 0) + 1 : 0;
             for (int i = 0; i < art.Count; i++)
             {
                 var panel = art.Panels[i];
@@ -77,6 +94,11 @@ internal static partial class Port
         view[70] = scene == null ? 0 : game.Poses.Count;
         if (scene != null)
         {
+            // Selection and gameplay never share a frame.
+            view[3] = game.Surf.Opacity;
+            view[4] = game.Surf.Age;
+            view[5] = game.Surf.Top;
+            view[6] = game.Surf.Scroll;
             view[35] = scene.AreaIndex * 2 + (scene.IsCamp ? 2 : 1);
             view[36] = scene.Lives;
             view[37] = scene.HeroHealthSlots;
@@ -108,7 +130,13 @@ internal static partial class Port
                 view[j+6] = pose.Bounds.Height;
                 view[j+7] = pose.Facing;
                 view[j+8] = pose.Opacity;
-                view[j+9] = (pose.Flash ? 1 : 0) | (pose.Grounded ? 2 : 0);
+                if (pose.Effect != null)
+                {
+                    fixed (byte* rgba = pose.Effect) view[j+9] = (int)rgba;
+                }
+                else
+                    view[j+9] = (pose.Flash ? 1 : 0) | (pose.Grounded ? 2 : 0) | (pose.Struck ? 4 : 0)
+                        | (scene.IsCamp ? 8 : 0) | (pose.FlipY ? 16 : 0) | (pose.Stone << 8) | (pose.Palette << 16);
             }
         }
         fixed (int* p = view) return (int)p;

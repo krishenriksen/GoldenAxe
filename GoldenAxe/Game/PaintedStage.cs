@@ -4,8 +4,7 @@ using SkiaSharp;
 
 namespace GoldenAxe;
 
-/// <summary>Panels replace only flat portions of the map. Ramps, pits, the turtle and
-/// the flying eagle keep their terrain artwork and independent animation.</summary>
+/// <summary>World-space crops of the landscape paintings, measured in map pixels.</summary>
 internal readonly record struct StagePanel(int Art, int X, int Y, int Width, int Height, int FadeLeft, int FadeRight, int Horizon);
 
 internal sealed class PaintedStage
@@ -19,8 +18,20 @@ internal sealed class PaintedStage
         [new(2, -174, 178, 552, 260, 0, 90, 111)],
         [new(3, 1104, 115, 448, 296, 50, 0, 129)]
     ];
+    // These five panoramas are traced from the terrain, including the stepped
+    // eagle platforms and the village pier. Each overlaps the adjacent paintings.
+    private static readonly StagePanel[] s_crossings =
+    [
+        new(0, 504, 192, 880, 224, 82, 102, 0),
+        new(1, 240, 192, 880, 392, 36, 134, 0),
+        new(2, 168, 176, 880, 392, 72, 100, 0),
+        new(3, 256, 48, 1280, 400, 18, 0, 0),
+        new(4, 0, 48, 1280, 400, 0, 90, 0)
+    ];
+    internal StagePanel? Crossing { get; private set; }
+
     private static readonly StagePanel s_camp = new(0, 0, 0, 672, 224, 0, 0, 101);
-    internal static readonly int[] Skyline = [66, 59, 65, 61];
+    internal static readonly int[] Skyline = [66, 59, 65, 61, 0];
     private readonly int[] m_blend;
     private readonly int[] m_ink;
     private readonly int m_width;
@@ -57,14 +68,32 @@ internal sealed class PaintedStage
         m_last = (u, v, camp);
         Array.Clear(m_blend);
         Count = 0;
+        Crossing = null;
         if (camp)
         {
             for (int x = 0; x < m_width; x += s_camp.Width)
                 Add(s_camp with { X = x });
             return;
         }
-        foreach (var panel in s_panels[m_area])
+        foreach (var original in s_panels[m_area])
+        {
+            var panel = m_browser && m_area == 1 && original.X > 0
+                ? new StagePanel(4, 896, 192, 640, 392, 0, 0, 0) : original;
             Add(panel with { X = panel.X - u, Y = panel.Y - v });
+        }
+        if (!m_browser) return;
+        var source = s_crossings[m_area];
+        var middle = source with { X = source.X - u, Y = source.Y - v };
+        if (middle.X >= m_width || middle.X + middle.Width <= 0) return;
+        Crossing = middle;
+        // Leave a trace of the original material relief under the new painting.
+        // The moving sky, priority sprites and scene lighting remain independent.
+        for (int y = Math.Max(0, middle.Y); y < Math.Min(ArcadeData.Height, middle.Y + middle.Height); y++)
+        for (int x = Math.Max(0, middle.X); x < Math.Min(m_width, middle.X + middle.Width); x++)
+        {
+            int i = y * m_width + x;
+            m_blend[i] = Math.Max(m_blend[i], 236);
+        }
     }
 
     private void Add(StagePanel p)
@@ -96,6 +125,8 @@ internal sealed class PaintedStage
             int alpha = 255;
             if (dx < p.FadeLeft) alpha = dx * 255 / p.FadeLeft;
             if (p.Width - dx < p.FadeRight) alpha = (p.Width - dx) * 255 / p.FadeRight;
+            var t = alpha / 255.0;
+            alpha = (int)Math.Round(255 * t * t * (3 - 2 * t));
             int sx = dx * m_stride[index] / p.Width;
             for (int y = Math.Max(0, p.Y); y < Math.Min(ArcadeData.Height, p.Y + p.Height); y++)
             {

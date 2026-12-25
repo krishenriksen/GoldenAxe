@@ -1,0 +1,31 @@
+# Browser graphics audit
+
+The browser combines a cached background painting, the game’s lighting and terrain, and a display-resolution canvas for fighters, effects and the HUD. The simulation owns the camera, poses, combat, depth order, spell timing and tide. Changing the browser width changes the view without changing collision geometry.
+
+## Coverage by stage
+
+| Stage | What changed | What to check in motion |
+| --- | --- | --- |
+| 1 | Forest ledge, rock face, path and village approach | Jump onto the shelf from each approach. Watch the change from dirt to wet paving. |
+| 2 | Moonlit forest camp | Check sleeping heroes, firelight, potion pickups and thief exits. |
+| 3 | Turtle crossing, huts, waterfront and animated surf | Ride both dragons along the shore. Check that the waves stay below the HUD during camera shake. |
+| 4 | Harbor camp | Check the rear walking lane against the dock edge. |
+| 5 | Turtle head, pier, open sea, animated eye and castle approach | Jump the broken pier in each direction and check foreground occlusion. |
+| 6 | Riverside camp | Check fire shadows and co-op spacing. |
+| 7 | Eagle feathers, stepped paths, timber walkway and skeleton mounds | Check emerging skeletons on each elevation and the sky during flight. |
+| 8 | High castle terrace camp | Check the back lane and the edges of ultrawide views. |
+| 9 | Eagle head, eye, sea, bridge, ramparts, boss transformation and rescue | Check the chain positions and axe impact during the final sequence. |
+
+## Fighters and effects
+
+The new sheets map 518 distinct source frame IDs. They cover riders and mounts, later enemies and bosses, villagers, thieves, sleeping heroes, spell effects and the castle finale. The renderer projects each rider independently while preserving the combined footprint for victory photos. Fallen enemies keep their painted pose during the gradual stone tint.
+
+The browser uses painted frames for fire walls, fireballs, eruptions of rock and smoke, flaming skulls and the full dragon summon. Other effects use the original palette data with cached shading, animated lightning branches, sparks and glow. The surf follows the original camera projection and fade. Smaller reflections move with the simulation clock.
+
+## Remaining work
+
+- **Animation consistency.** Check weapon lengths, fingers, saddle contact, outlines and body proportions frame by frame. The automated checks catch missing frames and empty cells. They cannot judge how well one painted pose flows into the next.
+- **Scenery.** Some transitions blend between different perspectives. The paintings approximate the original terrain. Check jumps and narrow edges in a full playthrough. Most distant waves, clouds and waterfalls are painted into the background.
+- **Effects.** Large mirrored eruption components, meteor rims and some short transition frames still use source pixels. The browser also retains the original renderer for unmapped frames. Detailed particles and color filters can be expensive on mobile browsers.
+- **Other screens.** Story maps, pause text, dialogue boxes and the victory album still use the arcade presentation. The desktop renderer retains its own drawing path.
+- **Loading.** The browser decodes all sheets up front. Measure cold starts and memory on older phones before adding more. Stage-specific preloading could reduce the initial download.

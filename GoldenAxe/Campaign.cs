@@ -175,6 +175,7 @@ internal sealed class Campaign : IDisposable
 
     internal PaintedStage Painting => m_pixels?.Painting;
     internal Game DisplayGame => m_pixels == m_wide ? m_game : null;
+    internal DisplaySurf Surf => m_renderer.Surf;
     internal IReadOnlyList<DisplayPose> Poses => m_renderer.Poses;
     internal byte[] PoseDepth => m_pixels.PoseDepth;
 

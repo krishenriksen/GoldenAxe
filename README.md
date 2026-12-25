@@ -8,7 +8,7 @@ As a kid I loved this game, literally spending hours watching people play at the
 
 This branch restores the opening seal, gold title emblem and rotating skeleton-hand selector in HD. The original title animation blends into the new painting. The forest has a sunlit stone path and moving shadows that follow each pose.
 
-The browser draws the original stage, magic tiers, bottles, health segments, lives and portraits at display resolution. The three heroes, the opening soldier and the first two enemy types have new artwork for common movements and attacks. Mounts, later enemies and poses without HD artwork use the arcade sprites. Ramps, pits, the turtle and the eagle keep their terrain artwork so the visible edges follow the collision map.
+The browser draws the stage, magic tiers, bottles, health segments, lives and portraits at display resolution. The [graphics audit](GRAPHICS.md) covers the painted characters, mounts, spells and scenery across all nine stages. The game still uses its original animation scripts, collision map and combat timing.
 
 ![Tyris rides a red dragon and fires at an enemy in the forest](img/dragon-ride.webp)
 

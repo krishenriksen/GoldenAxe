@@ -118,11 +118,14 @@ public class PixelScreenData
         m_spriteGroup = 0;
     }
 
-    internal SurfaceLight[] BeginScenery(byte brightness)
+    internal SurfaceLight[] BeginScenery(byte brightness, bool fillGaps = false)
     {
         m_surfaceFade = brightness * 256 / 255;
         m_surfaces ??= new SurfaceLight[Pixels.Length];
-        Array.Clear(m_surfaces);
+        // Widescreen edges can extend beyond recorded tiles. Reveal the
+        // landscape in these gaps, while sprite blits still clear exposure.
+        if (fillGaps) Array.Fill(m_surfaces, new SurfaceLight(128, 0, 0, 0));
+        else Array.Clear(m_surfaces);
         return m_surfaces;
     }
 

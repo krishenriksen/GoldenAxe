@@ -1,16 +1,23 @@
 // The mask and the figures come from the same world-space renderer as the desktop game.
 // Composite at display resolution so the backdrop never goes through the sprite palette.
 import {drawHud,drawActors,measurePoses} from './detail.js';
+import {drawSurf} from './surf.js';
+const [quay,ledge,village,eagle,harbor,camps]=['quay','map0','early','late','harbor','camps'].map(file=>{
+  const img=new Image();
+  img.src='art/'+file+'.jpg';
+  return img;
+});
 const detail=document.getElementById('detail').getContext('2d');
 const images = [
   'forest.jpg', 'realms.jpg', 'intro.jpg', 'title.jpg', 'select.jpg', 'figures.png', 'ground.jpg',
-  'walk.png', 'strikes.png', 'enemies.png', 'combos.png', 'recovery.png', 'running.png', 'special.png', 'throws.png'
+  'walk.png', 'strikes.png', 'enemies.png', 'combos.png', 'recovery.png', 'running.png', 'special.png', 'throws.png',
+  'beasts.png', 'saddles.png', 'amazon.png', 'giants.png', 'bones.png', 'armor.png', 'warlord.png', 'town.png', 'others.png', 'spells.png', 'summon.png', 'finale.png'
 ].map(name => {
   const img = new Image();
   img.src = 'art/' + name;
   return img;
 });
-export const ready = Promise.all(images.map(img => img.decode())).then(()=>measurePoses(images.slice(7)));
+export const ready = Promise.all([...images,quay,ledge,village,eagle,harbor,camps].map(img => img.decode())).then(()=>measurePoses(images.slice(7)));
 const background=document.getElementById('landscape').getContext('2d',{alpha:false});
 let lastPainting = '', raster, pixels;
 
@@ -96,9 +103,9 @@ function rgba(c){return (c&0xff00ff00)|((c&255)<<16)|((c>>>16)&255)}
 
 export function present(ctx, game, runtime, src, width){
   const ptr=game.Presentation();
-  const view=new Int32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,72+32*10);
+  const view=new Int32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,72+128*10);
   const card=view[0], opacity=view[1]/255;
-  const key=(card?view.subarray(0,18):view.subarray(18,34)).join()+':'+background.canvas.width+':'+background.canvas.height;
+  const key=(card?view.subarray(0,18):view.subarray(7,34)).join()+':'+background.canvas.width+':'+background.canvas.height;
   if(key!==lastPainting){
     // Fade the original orbiting letters away once the HD wordmark is in place.
     ctx.canvas.style.opacity=card===2 ? 1-opacity : card ? 0 : 1;
@@ -112,7 +119,9 @@ export function present(ctx, game, runtime, src, width){
   detail.setTransform(scale,0,0,scale,0,0);
   detail.clearRect(0,0,width,224);
   if(!card){
+    if(view[7])drawReflections(detail,view,width);
     if(view[70])drawActors(detail,view,width,runtime.Module.HEAPU8);
+    if(view[3])drawSurf(detail,view,width);
     if(view[34])drawHud(detail,images[5],view,width);
   }
 }
@@ -120,17 +129,83 @@ function landscape(ctx,view,width){
   const height=224, scale=ctx.canvas.width/width;
   ctx.setTransform(scale,0,0,scale,0,0);
   ctx.fillStyle='#05090e';ctx.fillRect(0,0,width,height);
+  if(view[19] && view[18]){
+    // One strip per night. Crop symmetrically at narrow aspect ratios.
+    const night=view[19]-1, sh=camps.height/4;
+    // The rear walkable lane varies by camp. Place the shore behind it,
+    // including the frog's patrol, then stretch only the empty foreground.
+    const horizon=[94,76,86,99][night];
+    const split=sh*[.53,.59,.53,.53][night];
+    const sw=Math.min(camps.width,split*width/horizon), sx=(camps.width-sw)/2;
+    ctx.drawImage(camps,sx,night*sh+3,sw,split-3,0,0,width,horizon+.25);
+    ctx.drawImage(camps,sx,night*sh+split,sw,sh-split-4,0,horizon,width,height-horizon);
+    return;
+  }
   for(let i=0;i<view[18];i++){
     const [art,x,y,w,h,ground,pct]=view.subarray(20+i*7,27+i*7);
+    if(art===4){
+      ctx.drawImage(harbor,x,y,w,h);
+      continue;
+    }
     const img=images[art===0?0:1];
     const sh=Math.floor(img.height/(art===0?1:3)), sy=Math.max(0,art-1)*sh;
     const line=Math.floor(sh*pct/100);
     ctx.drawImage(img,0,sy+2,img.width,line-2,x,y,w,ground+0.25);
     if(art===0)ctx.drawImage(images[6],x,y+ground,w,h-ground);
+    else if(art===1)ctx.drawImage(quay,x,y+ground,w,h-ground);
     else ctx.drawImage(img,0,sy+line,img.width,sh-line-2,x,y+ground,w,h-ground);
   }
-  if(view[19] && view[18]){
-    ctx.fillStyle='rgba(4,13,38,.78)';ctx.fillRect(0,0,width,height);
+  if(view[7]){
+    const [stage,x,y,w,h,fadeIn,fadeOut]=view.subarray(7,14);
+    ctx.drawImage(crossing(stage,w,fadeIn,fadeOut),x,y,w,h);
   }
+}
 
+// Crop and feather a panorama once, leaving only a drawImage on camera motion.
+let currentStage, panorama;
+function crossing(stage,width,left,right){
+  if(currentStage===stage)return panorama;
+  const image=stage===1?ledge:stage<=3?village:eagle;
+  panorama=document.createElement('canvas');
+  const w=panorama.width=image.width;
+  const h=panorama.height=Math.floor(image.height/(stage===1?1:2));
+  const top=(stage===3 || stage===5)?h:0;
+  const ctx=panorama.getContext('2d');
+  ctx.drawImage(image,0,top+1,w,h-2,0,0,w,h);
+  const mask=ctx.createLinearGradient(0,0,w,0);
+  if(left)mask.addColorStop(0,'transparent');
+  mask.addColorStop(left/width,'black');
+  mask.addColorStop(1-right/width,'black');
+  if(right)mask.addColorStop(1,'transparent');
+  ctx.globalCompositeOperation='destination-in';
+  ctx.fillStyle=mask;
+  ctx.fillRect(0,0,w,h);
+  currentStage=stage;
+  return panorama;
+}
+
+// Fine glints in exposed water, in the same coordinates as the panoramas.
+// Keep them clear of the wooden pier, beak, platforms and player lanes.
+const waterWindows=[[],[],[[162,315,38,53]],[[543,189,19,69],[560,280,17,100]],[],
+  [[659,184,125,37],[718,225,65,41],[694,366,61,24],[846,174,241,61]]];
+function drawReflections(ctx,v,width){
+  const windows=waterWindows[v[7]];
+  if(!windows.length)return;
+  ctx.save();
+  ctx.translate(v[8],v[9]);
+  ctx.globalAlpha=v[14]/255;
+  ctx.beginPath();
+  const t=v[39]/60;
+  for(const [x,y,w,h] of windows){
+    if(x+v[8]+w<0 || x+v[8]>width || y+v[9]>224 || y+v[9]+h<0)continue;
+    for(let i=0;i<Math.ceil(w*h/53);i++){
+      const phase=t*2.7+i*83;
+      const length=(1+Math.sin(phase))*Math.min(3,w*.14);
+      const px=x+(w-6)*(i*.618%1)+1+Math.sin(phase*.42);
+      const py=y+h*(i*.38291%1)+Math.cos(phase);
+      ctx.moveTo(px,py);ctx.lineTo(px+length,py);
+    }
+  }
+  ctx.strokeStyle='#d5fffbbb';ctx.lineWidth=.34;ctx.stroke();
+  ctx.restore();
 }

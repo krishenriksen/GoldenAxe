@@ -1,6 +1,8 @@
+import {drawEffect} from './effects.js';
 // Measure the opaque ink once per cell. The game supplies the destination
 // from the original animation's projected bounds, including airborne offsets.
-const grids=[[7,3],[8,3],[8,3],[9,3],[9,6],[9,5],[9,6],[12,3]];
+const grids=[[7,3],[8,3],[8,3],[9,3],[9,6],[9,5],[9,6],[12,3],
+  [6,8],[8,6],[8,6],[9,6],[8,8],[7,5],[8,6],[8,6],[8,5],[8,6],[2,2],[7,8]];
 const atlases=[];
 export function measurePoses(images){
   const canvas=document.createElement('canvas');
@@ -43,11 +45,11 @@ export function drawActors(ctx,v,width,heap){
   for(let n=1;n<=v[70];n++){
     const j=72+(n-1)*10;
     const sheet=v[j],row=v[j+1],col=v[j+2],dir=v[j+7];
-    const {image,columns,cells}=atlases[sheet];
-    const src=cells[row*columns+col];
+    const atlas=atlases[sheet];
+    const src=atlas?.cells[row*atlas.columns+col];
     const x=v[j+3]+v[j+5]/2, y=v[j+4], h=v[j+6];
     // Limit horizontal distortion when the painted weapon differs from the original.
-    const natural=src.w*h/src.h;
+    const natural=src && sheet<17?src.w*h/src.h:v[j+5];
     const w=Math.min(natural*1.14,Math.max(natural*.88,v[j+5]));
     if(x+w/2<=0 || x-w/2>=width)continue;
     ctx.save();
@@ -69,7 +71,22 @@ export function drawActors(ctx,v,width,heap){
     ctx.globalAlpha=v[j+8]/255;
     ctx.translate(x,y);
     ctx.scale(dir,1);
-    if((v[j+9]&2) && h>32){
+    const flags=v[j+9];
+    if(sheet<0){
+      if(sheet===-3 || (sheet===-1 && row===517)){
+        ctx.scale(w/8,h/9);
+        bottle(ctx,0,-3.3);
+      }else{
+        drawEffect(ctx,heap,flags>>>0,sheet,row,col,w,h,v[39]);
+        if(sheet===-2){
+          const flame=atlases[17],cell=flame.cells[11+(Math.floor(v[39]/5)%4)];
+          ctx.drawImage(flame.image,cell.x,cell.y,cell.w,cell.h,-w*.46,-h*1.35,w*.92,h*1.1);
+        }
+      }
+      ctx.restore();
+      continue;
+    }
+    if((flags&2) && h>12){
       for(const foot of src.contacts){
         const span=(foot.right-foot.left+1)*w/src.w;
         if(span<2.5)continue;
@@ -84,8 +101,19 @@ export function drawActors(ctx,v,width,heap){
         ctx.restore();
       }
     }
-    if(v[j+9]&1)ctx.filter='brightness(1.6)';
-    ctx.drawImage(image,src.x,src.y,src.w,src.h,-w/2,-h,w,h);
+    const stone=((flags>>>8)&255)/255,palette=flags>>>16;
+    const filters=[];
+    if(palette===0x44)filters.push('hue-rotate(148deg) saturate(1.7)');
+    if(palette===0x3c)filters.push('hue-rotate(-94deg)');
+    if(palette===0x88 || palette===0x70)filters.push('sepia(.65) saturate(1.65)');
+    if(palette===0x6f)filters.push('grayscale(.8) brightness(.77)');
+    if(flags&8)filters.push('sepia(.24) brightness(.86)');
+    if(stone)filters.push('grayscale('+stone+') sepia('+stone*.28+') brightness('+(1-.19*stone)+')');
+    if(flags&4)filters.push('sepia(1) saturate(3) hue-rotate(-38deg) brightness('+(1.45+.32*Math.sin(v[39]*.42))+')');
+    else if(flags&1)filters.push('brightness(1.6)');
+    if(filters.length)ctx.filter=filters.join(' ');
+    if(flags&16){ctx.translate(0,-h);ctx.scale(1,-1)}
+    ctx.drawImage(atlas.image,src.x,src.y,src.w,src.h,-w/2,-h,w,h);
     ctx.restore();
   }
 }
