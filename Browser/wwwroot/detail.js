@@ -3,7 +3,8 @@ import {drawEffect} from './effects.js';
 // Measure the opaque ink once per cell. The game supplies the destination
 // from the original animation's projected bounds, including airborne offsets.
 const grids=[[7,3],[8,3],[8,3],[9,3],[9,6],[9,5],[9,6],[12,3],
-  [6,8],[8,6],[8,6],[9,6],[8,8],[7,5],[8,6],[8,6],[8,5],[8,6],[2,2],[7,8],[6,3],[6,4]];
+  [6,8],[8,6],[8,6],[9,6],[8,8],[7,5],[8,6],[8,6],[8,5],[8,6],[2,2],[7,8],[6,3],[6,4],
+  [1,2],[4,3],[3,4],[3,4]];
 // Outstretched weapons use part of the gap before the recoil pose.
 const riftEdges=[
   [0,280,575,860,1229,1465,1774],
@@ -16,6 +17,31 @@ const northEdges=[
   [0,232,488,725,1050,1269,1536],
   [0,244,489,715,1042,1268,1536]
 ];
+// Keep extended tails inside the right frame when a stride crosses a grid line.
+const cuts={
+  20:{x:riftEdges,y:[0,289,581,887]},
+  21:{x:northEdges,y:[0,251,497,744,1024]},
+  24:{x:[[0,421,825,1254],[0,418,830,1254],[0,418,788,1254],[0,418,830,1254]]},
+  25:{x:[[0,398,813,1254],[0,422,828,1254],[0,441,831,1254],[0,399,823,1254]],y:[0,316,606,925,1254]}
+};
+// Saddle displacement from the original rider anchors, in game pixels facing
+// right. Dragon combat cells 625–631 cover idle, fireball and fire breath.
+const dragonSeatOffsets=[
+  [0,0],[-2,4],[-1,-1],[1,-7],[-4,-7],[-2,-3],[-4,-11]
+];
+// Far legs in ax-rider.webp, in sheet pixels. Trace the near knee, boot and
+// weapon where they cross the far leg.
+const axRiderSheet=23;
+const farLegs={
+  278:'M177 199 L213 212 Q222 230 245 233 L262 239 Q275 239 275 227 Q275 218 263 218 L254 222 L258 207 L273 197 L278 182 L315 182 V343 H185 Z',
+  280:'M897 192 Q929 219 895 246 L886 263 H940 V195 L904 199 Z',
+  281:'M1301 190 C1346 242 1316 242 1303 272 H1360 V182 Z',
+  282:'M170 560 C198 584 208 598 177 621 H220 V555 Z',
+  283:'M566 547 L560 567 C579 581 582 600 560 618 L552 630 L551 637 L534 657 L529 674 L535 685 L550 705 H638 V546 H589 Q578 552 566 547 Z',
+  284:'M815 531 Q813 582 868 578 L884 584 L871 716 H784 V533 Z',
+  285:'M1306 602 C1334 629 1341 639 1351 669 L1354 688 H1394 V598 L1330 591 Z',
+  288:'M899 919 L889 949 L926 1081 H1046 V909 L993 922 L968 914 L987 955 Q977 967 948 956 L920 948 L922 927 Z'
+};
 const atlases=[];
 export function measurePoses(images){
   const scratch=document.createElement('canvas');
@@ -38,9 +64,9 @@ export function measurePoses(images){
     const pixels=ctx.getImageData(0,0,width,height).data;
     for(let row=0;row<rows;row++){
       for(let col=0;col<columns;col++){
-        const edges=index===20?riftEdges[row]:index===21?northEdges[row]:null;
+        const edges=cuts[index]?.x[row];
         const x0=edges?edges[col]:Math.floor(col*width/columns),x1=edges?edges[col+1]:Math.floor((col+1)*width/columns);
-        const top=index===21?[0,251,497,744,1024]:edges?[0,289,581,887]:null;
+        const top=cuts[index]?.y;
         const y0=top?top[row]:Math.floor(row*height/rows),y1=top?top[row+1]:Math.floor((row+1)*height/rows);
         let l=x1,t=y1,r=x0,b=y0;
         for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
@@ -58,10 +84,20 @@ export function measurePoses(images){
             break;
           }
         }
-        cells.push({x:l,y:t,w:r-l+1,h:b-t+1,contacts});
+        const cell={x:l,y:t,w:r-l+1,h:b-t+1,contacts};
+        const riderFrame=278+cells.length;
+        const leg=index===axRiderSheet && farLegs[riderFrame];
+        if(leg){
+          // In the seated profile the saddle hides the entire far leg, even
+          // when a breathing dragon lifts its belly or the chicken turns.
+          if(riderFrame!==283)cell.behind=new Path2D(leg);
+          cell.inFront=new Path2D(leg);
+          cell.inFront.rect(0,0,width,height);
+        }
+        cells.push(cell);
       }
     }
-    atlases.push({image,columns,cells});
+    atlases[index]={image,columns,cells};
   });
 }
 
@@ -113,16 +149,36 @@ export function drawActors(ctx,v,width,heap){
   const mask=v[71]>>>0;
   const sx=ctx.canvas.width/width,sy=ctx.canvas.height/224;
   for(let n=1;n<=v[70];n++){
+    // The renderer emits a mount and its rider consecutively. Reuse the rider's
+    // depth index on both passes so foreground scenery clips both legs equally.
+    const j=72+(n-1)*10;
+    const sheet=v[j],next=n<v[70]?v[j+10]:-1;
+    if((next===axRiderSheet || next===9) && (sheet===8 || sheet===22 || sheet===24 || sheet===25)){
+      const rider=atlases[next],cell=rider.cells[v[j+11]*rider.columns+v[j+12]];
+      const seat=sheet===25 && dragonSeatOffsets[v[j+1]*atlases[sheet].columns+v[j+2]];
+      const dx=seat?seat[0]*v[j+7]:0,dy=seat?seat[1]:0;
+      if(cell.behind)drawPose(n+1,cell.behind,dx,dy);
+      drawPose(n);
+      n++;
+      drawPose(n,cell.inFront,dx,dy);
+    }else drawPose(n);
+  }
+
+  function drawPose(n,clip,offsetX=0,offsetY=0){
     const j=72+(n-1)*10;
     const sheet=v[j],row=v[j+1],col=v[j+2],dir=v[j+7];
     const atlas=atlases[sheet];
     const src=atlas?.cells[row*atlas.columns+col];
-    const x=v[j+3]+v[j+5]/2, y=v[j+4], h=v[j+6];
+    const x=v[j+3]+v[j+5]/2+offsetX, y=v[j+4]+offsetY, flags=v[j+9];
     // Limit horizontal distortion when the painted weapon differs from the original.
     const actor=src && (sheet<17 || sheet>=19);
-    const natural=actor && sheet!==19?src.w*h/src.h:v[j+5];
-    const w=Math.min(natural*1.14,Math.max(natural*.88,v[j+5]));
-    if(x+w/2<=0 || x-w/2>=width)continue;
+    const natural=actor && sheet!==19?src.w*v[j+6]/src.h:v[j+5];
+    // Fit a fallen figure inside its projected frame, keeping the bottom on the floor.
+    // Effect entries use the flags field for a pointer.
+    const prone=actor && (flags&32);
+    const w=prone?Math.min(natural,v[j+5]):Math.min(natural*1.14,Math.max(natural*.88,v[j+5]));
+    const h=prone?w*src.h/src.w:v[j+6];
+    if(x+w/2<=0 || x-w/2>=width)return;
     ctx.save();
     // Clip only where a later arcade draw crossed this actor. Combine adjacent
     // pixels into spans so a wall or a speech box costs one path segment per row.
@@ -140,7 +196,6 @@ export function drawActors(ctx,v,width,heap){
     }
     if(cut)ctx.clip('evenodd');
     ctx.globalAlpha=v[j+8]/255;
-    const flags=v[j+9];
     if(sheet===20 && flags>>>16)shockwave(ctx,x-(col===3?dir*12:0),y,(flags>>>16)-1,v[16],v[17]);
     ctx.translate(x,y);
     ctx.scale(dir,1);
@@ -156,9 +211,10 @@ export function drawActors(ctx,v,width,heap){
         }
       }
       ctx.restore();
-      continue;
+      return;
     }
-    if((flags&2) && h>12){
+    // Fallen bodies already have a terrain-clipped shadow. Their lower edge is not a boot.
+    if((flags&2) && !prone && h>12){
       for(const foot of src.contacts){
         const span=(foot.right-foot.left+1)*w/src.w;
         if(span<2.5)continue;
@@ -166,7 +222,7 @@ export function drawActors(ctx,v,width,heap){
         ctx.translate(((foot.left+foot.right)/2-src.x)*w/src.w-w/2,-.25);
         ctx.scale(span*.82+1,2.4);
         const shade=ctx.createRadialGradient(0,0,0,0,0,1);
-        shade.addColorStop(0,'rgba(9,4,11,.88)');
+        shade.addColorStop(0,'rgba(9,4,11,.64)');
         shade.addColorStop(1,'rgba(9,4,11,0)');
         ctx.fillStyle=shade;
         ctx.fillRect(-1,-1,2,2);
@@ -191,6 +247,15 @@ export function drawActors(ctx,v,width,heap){
       const dx=(Math.round((x-dir*w/2)*sx)/sx-x)*dir;
       const dw=Math.round(w*sx)/sx,dh=Math.round(h*sy)/sy;
       const dy=flags&16 ? y-h-Math.round(y*sy)/sy : Math.round(y*sy)/sy-y-dh;
+      if(clip){
+        // Use the same snapped rectangle and mirroring as the painted pose.
+        const transform=ctx.getTransform();
+        ctx.translate(dx,dy);
+        ctx.scale(dw/src.w,dh/src.h);
+        ctx.translate(-src.x,-src.y);
+        ctx.clip(clip,'evenodd');
+        ctx.setTransform(transform);
+      }
       ctx.imageSmoothingQuality='high';
       if(w*sx>src.w*1.1 || h*sy>src.h*1.1)
         ctx.drawImage(sharpen(atlas.image,src),dx,dy,dw,dh);

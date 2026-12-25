@@ -86,11 +86,109 @@ public class FighterArtworkTests
         var screen = new PixelScreenData(game.ViewWidth, ArcadeData.Height, m_forest.Palette);
         renderer.Draw(screen, game);
         var poses = renderer.Poses;
-        Assert.That(poses.Select(p => p.Art.Sheet), Is.EqualTo(new[] { 8, 9 }));
+        Assert.That(poses.Select(p => p.Art.Sheet), Is.EqualTo(new[] { 25, character == 0 ? 23 : 9 }));
         Assert.That(poses[1].Grounded, Is.False);
         Assert.That(poses[1].Bounds.Top, Is.LessThan(poses[0].Bounds.Top));
         Assert.That(System.Drawing.Rectangle.Union(poses[0].Bounds, poses[1].Bounds),
             Is.EqualTo(renderer.PhotoBounds(game, hero)));
+    }
+
+    [Test]
+    public void AxUsesTheSameRiderArtworkOnEveryMount()
+    {
+        var ax = HeroDefinition.All[0];
+        foreach (var moves in new[] { ax.MountedMoves, ax.DragonMoves, ax.RedDragonMoves })
+        {
+            foreach (int address in new[] { moves.Idle, moves.Walk, moves.WalkUp, moves.Run, moves.Jump, moves.Hurt }.Concat(moves.Attacks))
+            foreach (var rider in m_forest.Riders[address])
+            {
+                Assert.That(FighterArtwork.Find(rider[0], out var art), Is.True);
+                Assert.That(art.Sheet, Is.EqualTo(23), $"Rider frame {rider[0]}");
+            }
+        }
+        for (int i = 0; i < 11; i++)
+        {
+            Assert.That(FighterArtwork.Find(278 + i, out var art), Is.True);
+            Assert.That(art, Is.EqualTo(new FighterArtwork(23, i / 4, i % 4)));
+        }
+    }
+
+    [TestCase(1)]
+    [TestCase(-1)]
+    public void RestingDragonAndPetrifiedSkeletonUseWidePosesAndShallowShadows(int facing)
+    {
+        var game = new Game(m_forest) { ViewWidth = 400 };
+        var renderer = new ArcadeRenderer(m_forest) { BrowserPresentation = true };
+        var screen = new PixelScreenData(game.ViewWidth, ArcadeData.Height, m_forest.Palette);
+        var hero = game.Hero;
+        var dragon = game.Add(ActorKind.BlueDragon, Moves.BlueDragon, 0x43, 99, hero.X + 115, hero.Z);
+        dragon.Facing = facing;
+        var skeleton = game.Add(ActorKind.Skeleton, Moves.Skeleton, 0x72, 12, hero.X + 230, hero.Z);
+        skeleton.Facing = -facing;
+        skeleton.SetState(FighterState.Petrified, Moves.Skeleton.GetUp);
+        skeleton.Animation.Seek(1);
+        skeleton.PetrifiedTick = game.TickCount - 120;
+        renderer.Draw(screen, game);
+        var resting = renderer.Poses.Single(p => p.Art == new FighterArtwork(22, 1, 0));
+        var stone = renderer.Poses.Single(p => p.Art == new FighterArtwork(22, 0, 0));
+        Assert.That(resting.Prone && resting.Grounded && stone.Prone && stone.Grounded, Is.True);
+        Assert.That(renderer.Poses.Single(p => p.Art.Sheet == 0).Prone, Is.False);
+        Assert.That(resting.Facing, Is.EqualTo(facing));
+        Assert.That(stone.Facing, Is.EqualTo(-facing));
+        Assert.That(resting.Bounds, Is.EqualTo(renderer.PhotoBounds(game, dragon)));
+        Assert.That(stone.Bounds, Is.EqualTo(renderer.PhotoBounds(game, skeleton)));
+        Assert.That(stone.Stone, Is.EqualTo(255));
+
+        var shaded = new int[screen.Pixels.Length];
+        screen.CopyToBgra(shaded);
+        game.Actors.Remove(dragon);
+        game.Actors.Remove(skeleton);
+        renderer.Draw(screen, game);
+        var bare = new int[screen.Pixels.Length];
+        screen.CopyToBgra(bare);
+        foreach (var pose in new[] { resting, stone })
+        {
+            var index = pose.Bounds.Bottom * screen.Width + pose.Bounds.X + pose.Bounds.Width / 2;
+            Assert.That((shaded[index] >>> 24) - (bare[index] >>> 24), Is.InRange(20, 120));
+            index += 6 * screen.Width;
+            Assert.That(shaded[index], Is.EqualTo(bare[index]));
+        }
+    }
+
+    [TestCase(10, 20)]
+    [TestCase(13, 21)]
+    public void ExpansionShadowsFollowThePaintedBodyAndDisappearWithIt(int area, int sheet)
+    {
+        var data = m_forest.RiftArea(area);
+        var game = new Game(data) { ViewWidth = 400 };
+        var screen = new PixelScreenData(game.ViewWidth, ArcadeData.Height, data.Palette);
+        var renderer = new ArcadeRenderer(data) { BrowserPresentation = true };
+        var kind = area == 10 ? ActorKind.ReefRaider : ActorKind.TuskMariner;
+        var enemy = game.Add(kind, Moves.Heninger, 0x18, 12, game.Hero.X + 145, game.Hero.Z);
+        enemy.SetState(FighterState.Down, Moves.Heninger.GetUp);
+        enemy.Animation.Seek(1);
+        var feet = game.ProjectView(enemy.X, enemy.Z, enemy.Y);
+        int index = (int)feet.Y * screen.Width + (int)feet.X;
+        int ShadowAlpha()
+        {
+            renderer.Draw(screen, game);
+            var pixels = new int[screen.Pixels.Length];
+            screen.CopyToBgra(pixels);
+            return pixels[index] >>> 24;
+        }
+
+        int down = ShadowAlpha();
+        var pose = renderer.Poses.Single(p => p.Art.Sheet == sheet && p.Prone);
+        Assert.That(pose.Art.Column, Is.EqualTo(5));
+        Assert.That(pose.Bounds.Bottom, Is.EqualTo((int)feet.Y));
+        // Tick zero is an invisible frame in the death blink.
+        enemy.SetState(FighterState.Dying);
+        int hidden = ShadowAlpha();
+        Assert.That(renderer.Poses.Any(p => p.Prone), Is.False);
+        game.Actors.Remove(enemy);
+        int bare = ShadowAlpha();
+        Assert.That(hidden, Is.EqualTo(bare));
+        Assert.That(down - bare, Is.InRange(20, 120));
     }
 
     [Test]
@@ -174,16 +272,25 @@ public class FighterArtworkTests
             ("armor",7,5),
             ("warlord",8,6),
             ("town",8,6),
-            ("others",8,5), ("spells",8,6), ("summon",2,2), ("finale",7,8)
+            ("others",8,5), ("spells",8,6), ("summon",2,2), ("finale",7,8),
+            ("rift-foes",6,3), ("north-foes",6,4), ("fallen",1,2), ("ax-rider",4,3),
+            ("dragon-stride",3,4), ("dragon-combat",3,4)
         ];
         for (int sheet = 0; sheet < sheets.Length; sheet++)
         {
             var (name, columns, rows) = sheets[sheet];
-            using var image = SKBitmap.Decode(Path.Combine(ArcadeData.AssetDirectory, "Art", name + ".png"));
+            string file = name + (sheet >= 22 ? ".webp" : ".png");
+            using var image = SKBitmap.Decode(Path.Combine(ArcadeData.AssetDirectory, "Art", file));
+            Assert.That(image, Is.Not.Null, file);
             var pixels = image.Pixels;
-            for (int frame = 0; frame < m_forest.Frames.Length; frame++)
+            // Expansion foes are selected by state instead of arcade frame number.
+            bool expansion = sheet is 20 or 21;
+            int count = expansion ? columns * rows : m_forest.Frames.Length;
+            for (int frame = 0; frame < count; frame++)
             {
-                if (!FighterArtwork.Find(frame, out var art) || art.Sheet != sheet) continue;
+                FighterArtwork art;
+                if (expansion) art = new FighterArtwork(sheet, frame / columns, frame % columns);
+                else if (!FighterArtwork.Find(frame, out art) || art.Sheet != sheet) continue;
                 var visible = 0;
                 for (int y = art.Row * image.Height / rows; y < (art.Row+1) * image.Height / rows; y++)
                 for (int x = art.Column * image.Width / columns; x < (art.Column+1) * image.Width / columns; x++)

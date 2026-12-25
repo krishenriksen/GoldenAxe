@@ -282,8 +282,7 @@ internal sealed partial class ArcadeRenderer
         foreach (var actor in game.Actors.Concat(game.StoneBodies).Concat(game.FadingPickups).OrderBy(a => a.Z).ThenByDescending(a => a.Y))
         {
             DrawExplosionsThrough(actor.Z);
-            if (actor.Mount != null || actor.State == FighterState.Gone && actor.PickupTick < 0 ||
-                actor.State == FighterState.Dying && actor.Kind is not (ActorKind.Fireball or ActorKind.Flame) && game.TickCount % 4 < 2)
+            if (HiddenThisFrame(game, actor))
                 continue;
             if (actor.State == FighterState.Entering && actor.EntranceDoor is { } entrance)
             {
@@ -1158,12 +1157,21 @@ internal sealed partial class ArcadeRenderer
         }
     }
 
+    private static bool HiddenThisFrame(Game game, Fighter actor) =>
+        actor.Mount != null || actor.State == FighterState.Gone && actor.PickupTick < 0 ||
+        actor.State == FighterState.Dying && actor.Kind is not (ActorKind.Fireball or ActorKind.Flame) && game.TickCount % 4 < 2;
+
+    private static bool IsProne(Fighter actor) =>
+        actor.State is FighterState.Down or FighterState.Dying or FighterState.StruckByOwnAxe or FighterState.Petrified or FighterState.Respawning ||
+        actor.IsHero && actor.State == FighterState.Sleeping ||
+        actor.Animation.Current.Frame is 637 or 820;
+
     private void DrawContactShadows(PixelScreenData screen, Game game)
     {
         foreach (var actor in game.Actors.Concat(game.StoneBodies))
         {
             var potion = actor.Kind is ActorKind.Potion or ActorKind.CampPotion or ActorKind.Food;
-            if (actor.Mount != null || actor.State == FighterState.Gone && actor.PickupTick < 0 || ActorFade(game, actor) == 0 ||
+            if (HiddenThisFrame(game, actor) || ActorFade(game, actor) == 0 ||
                 actor.State == FighterState.Entering && actor.StateTicks < Game.StageFiveDoorOpeningTicks ||
                 (!potion && !IsCharacter(actor)))
                 continue;
@@ -1185,14 +1193,18 @@ internal sealed partial class ArcadeRenderer
             var height = Math.Max(0, ground - actor.Y);
             var strength = (potion || game.IsCamp ? 115 : 188) / (1 + height / 46) * ActorFade(game, actor);
             var validPose = (uint)step.Frame < (uint)m_data.Frames.Length;
-            if (!potion && actor.State is FighterState.Down or FighterState.Dying or FighterState.StruckByOwnAxe or FighterState.Petrified or FighterState.Respawning && validPose)
+            if (!potion && validPose && IsProne(actor))
             {
-                var prone = m_data.Frames[step.Frame];
-                var pose = ProjectFootprint(actor, step);
-                centerX += pose.LowerBody.Center;
-                centerY = point.Y + actor.Y - ground + step.Dy + pose.BodyBottom - 2;
-                radiusX = Math.Max(radiusX * 1.12, prone.Width * 0.72);
-                radiusY *= 0.8;
+                // Project the same frame onto the floor, including knockback offsets.
+                // Expansion enemies have their own bounds independent of the base animation.
+                var bounds = m_data.IsRift && actor.IsEnemy
+                    ? RiftBounds(actor, point, RiftPose(actor))
+                    : SpriteBounds(step.Frame, point.X + step.Dx * actor.Facing, point.Y + step.Dy, IsFlipped(actor, step));
+                centerX = bounds.X + bounds.Width * 0.5;
+                centerY = bounds.Bottom - 1.5;
+                radiusX = bounds.Width * 0.62;
+                radiusY = Math.Clamp(bounds.Height * 0.2, 4, 7);
+                strength *= 0.6;
             }
             else if (!potion && !game.IsCamp && validPose)
             {
@@ -1201,7 +1213,7 @@ internal sealed partial class ArcadeRenderer
                 centerX += pose.Feet.Center;
                 radiusX = pose.Feet.Width * 0.60 + 6;
                 radiusY = 5.5;
-                strength *= 1.16;
+                strength *= 0.85;
             }
             else if (!potion && !actor.IsMount && validPose)
             {
@@ -1443,7 +1455,7 @@ internal sealed partial class ArcadeRenderer
 
         foreach (var actor in game.Actors)
         {
-            if (actor.Mount != null || actor.State == FighterState.Gone && actor.PickupTick < 0 || ActorFade(game, actor) == 0 || !IsCharacter(actor))
+            if (HiddenThisFrame(game, actor) || ActorFade(game, actor) == 0 || !IsCharacter(actor))
                 continue;
 
             var dx = actor.X - fire.X;
@@ -1947,6 +1959,14 @@ internal sealed partial class ArcadeRenderer
         return (row, column, height * 4 / 5, height);
     }
 
+    private static System.Drawing.Rectangle RiftBounds(Fighter actor, (double X, double Y) point,
+        (int Row, int Column, int Width, int Height) pose)
+    {
+        int offset = pose.Column == 3 ? actor.Facing * 12 : 0;
+        return new System.Drawing.Rectangle((int)point.X - pose.Width / 2 + offset,
+            (int)point.Y - pose.Height, pose.Width, pose.Height);
+    }
+
     private bool TryPose(PixelScreenData screen, Game game, Fighter actor, int frame, double x, double y,
         bool flip, byte opacity, bool struck)
     {
@@ -1957,18 +1977,17 @@ internal sealed partial class ArcadeRenderer
         if (m_data.IsRift && actor.IsEnemy)
         {
             var point = game.ProjectView(actor.X, actor.Z, actor.Y);
-            var (row, column, w, h) = RiftPose(actor);
-            var offset = column == 3 ? actor.Facing * 12 : 0;
-            var rect = new System.Drawing.Rectangle((int)point.X - w / 2 + offset + m_shake.X,
-                (int)point.Y - h + m_shake.Y, w, h);
+            var pose = RiftPose(actor);
+            var rect = RiftBounds(actor, point, pose);
+            rect.Offset(m_shake.X, m_shake.Y);
             bool onFloor = Math.Abs(actor.Y - game.Ground(actor.X, actor.Z)) < 2;
             int age = actor.State == FighterState.Petrified ? game.TickCount - actor.PetrifiedTick + game.EndStateTicks : 0;
             // This sheet uses its own colors. Pass the slam clock in the palette slot.
             int slam = actor.State == FighterState.Quaking ? actor.StateTicks + 1 : 0;
             int sheet = actor.Kind is ActorKind.TuskMariner or ActorKind.FoxDuelist or ActorKind.Stormcaller or ActorKind.HollowKing ? 21 : 20;
-            Poses.Add(new DisplayPose(new FighterArtwork(sheet, row, column), rect, actor.Facing,
+            Poses.Add(new DisplayPose(new FighterArtwork(sheet, pose.Row, pose.Column), rect, actor.Facing,
                 (byte)(opacity * m_painting.Fade / 255), actor.Flash > 0, onFloor,
-                (byte)Math.Clamp(age * 255 / 120, 0, 255), struck, slam));
+                (byte)Math.Clamp(age * 255 / 120, 0, 255), struck, slam, Prone: pose.Column == 5));
             screen.MarkPose(Poses.Count);
             return true;
         }
@@ -1980,7 +1999,7 @@ internal sealed partial class ArcadeRenderer
         var stone = (byte)(255 * Math.Clamp(stoneAge / 120.0, 0, 1));
         var grounded = actor.Mount == null && Math.Abs(actor.Y - game.Ground(actor.X, actor.Z)) < 2;
         Poses.Add(new DisplayPose(art, bounds, flip ? 1 : -1, (byte)(opacity * m_painting.Fade / 255),
-            actor.Flash > 0, grounded, stone, struck, actor.Palette));
+            actor.Flash > 0, grounded, stone, struck, actor.Palette, Prone: IsProne(actor)));
         screen.MarkPose(Poses.Count);
         return true;
     }

@@ -1,0 +1,74 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Mounted attack rendering</title>
+<pre id="result">Checking mounted attack frames…</pre>
+<script type="module">
+import {drawActors,measurePoses} from '../wwwroot/detail.js';
+
+// Use the production compositor and the actual sheets, without starting a campaign.
+const sheets=[];
+for(const [index,name] of [[8,'beasts.png'],[23,'ax-rider.webp'],[25,'dragon-combat.webp']]){
+  sheets[index]=new Image();
+  sheets[index].src='../../GoldenAxe/Assets/GoldenAxe/Art/'+name;
+}
+await Promise.all(sheets.map(image=>image.decode()));
+measurePoses(sheets);
+
+// Right-facing inputs from Stage 3. Each row has the mount cell and bounds,
+// original rider origin and expected seated origin (left edge, bottom edge).
+const cases=[
+  // Blue dragon breathing fire, then winding up.
+  [25,2,0,125,124,65, 182,155, 178,144],
+  [25,1,1,132,105,71, 180,154, 176,147],
+  [25,1,2,137, 96,75, 180,153, 178,150],
+  // Red dragon rearing and launching a fireball.
+  [25,0,1,129,118,60, 181,155, 179,159],
+  [25,0,2,134,119,54, 181,156, 180,155],
+  [25,1,0,142,109,54, 180,156, 181,149],
+  // Shared dragon idle, chicken idle and the reversed end of its tail swipe.
+  [25,0,0,125,116,69, 181,154, 181,154],
+  [ 8,5,5,141, 78,40, 180,164, 180,164],
+  [ 8,7,1,157,102,40, 164,164, 164,164]
+];
+const canvas=document.createElement('canvas');
+const ctx=canvas.getContext('2d',{willReadFrequently:true});
+const view=new Int32Array(92),mask=new Uint8Array(400*224);
+const failures=[];
+let checks=0;
+for(const scale of [2,3.75,4.5,6]){
+  canvas.width=400*scale;
+  canvas.height=224*scale;
+  ctx.setTransform(scale,0,0,scale,0,0);
+  for(const [sheet,row,col,left,w,h,x,y,seatX,seatY] of cases){
+    for(const dir of [1,-1]){
+      const riderDir=sheet===8 && row===7 ? -dir : dir;
+      const mirror=(x,width)=>dir===1 ? x : 376-x-width;
+      const mount=[sheet,row,col,mirror(left,w),172,w,h,dir,255,2];
+      const rider=[23,1,1,mirror(x,32),y,32,55,riderDir,255,0];
+      const seated=[23,1,1,mirror(seatX,32),seatY,32,55,riderDir,255,0];
+      function sample(...poses){
+        ctx.clearRect(0,0,400,224);
+        view[70]=poses.length;
+        view.set(poses.flat(),72);
+        drawActors(ctx,view,400,mask);
+        // Near knee and boot, then the far knee and boot. The latter must
+        // show the unmodified mount or the background below its raised belly.
+        return [[-1,-20],[-6,-7],[9,-21],[6,-8]].map(([dx,dy])=>
+          ctx.getImageData(Math.round((seated[3]+16+dx*riderDir)*scale),
+            Math.round((seatY+dy)*scale),1,1).data);
+      }
+      const bare=sample(mount),full=sample(seated),pair=sample(mount,rider);
+      for(let i=0;i<4;i++){
+        const expected=i<2 ? full[i] : bare[i];
+        checks++;
+        if(full[i][3]<245 || pair[i].some((c,k)=>Math.abs(c-expected[k])>5))
+          failures.push({sheet,row,col,dir,scale,sample:i});
+      }
+    }
+  }
+}
+document.querySelector('#result').textContent=failures.length
+  ? JSON.stringify(failures,null,2) : checks+' mounted attack checks passed';
+if(failures.length)throw Error('Incorrect rider position or leg visibility');
+</script>

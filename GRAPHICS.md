@@ -42,7 +42,15 @@ The Hollow Sun has a second chart with five route segments, five scrolling panor
 
 The character and HUD canvas follows the display’s pixel density up to about 8.4 million pixels. The browser aligns painted poses to physical pixels and caches sharpened copies for enlarged poses. The cache holds up to four million pixels (16 MiB of RGBA data). Check the same walk cycle at fractional zoom and after moving between displays.
 
-The new sheets map 518 distinct source frame IDs. They cover riders and mounts, later enemies and bosses, villagers, thieves, sleeping heroes, spell effects and the castle finale. The renderer projects each rider independently while preserving the combined footprint for victory photos. Fallen enemies keep their painted pose during the gradual stone tint.
+The sheets map 824 source frame IDs. The two expansions select another 42 poses by enemy type and action. The renderer projects each rider independently while preserving the combined footprint for victory photos. Fallen enemies keep their painted pose during the gradual stone tint.
+
+The resting dragon and fallen skeleton each have a full row in `fallen.webp`. To check their alignment, face them in both directions and look at the floor under the saddle and shield. A prone figure should keep its proportions, stay within the animation bounds and cast one shallow contact shadow. During a death blink, the shadow should disappear with the figure.
+
+Ax Battler stays clean-shaven on all three mounts. His 11 riding poses use `ax-rider.webp` (frames 278 through 288). The blue and red dragons share `dragon-stride.webp` and `dragon-combat.webp`. When adjusting the dragon artwork, check the saddle against the rider’s hips during turns and attacks. The cell boundaries in `Browser/wwwroot/detail.js` allow room for the tail.
+
+Ax’s seated side view (frame 283) hides the far leg completely. Angled poses draw it behind the mount. The `farLegs` paths in `detail.js` follow the contours in the original sheet coordinates. The `dragonSeatOffsets` table keeps riders aligned with the painted saddle as the dragon raises and lowers its head. Both adjustments affect presentation only.
+
+To check the mounted poses, serve the repository root locally and open `/Browser/tests/mounted-attacks.html`. The page compares the knees and boots against the rider and mount drawn separately, facing both ways at four scales. In gameplay, also watch the blue dragon sustain its breath, the red dragon launch a fireball and the chicken turn through a tail swipe.
 
 The browser uses painted frames for fire walls, fireballs, eruptions of rock and smoke, flaming skulls and the full dragon summon. Other effects use the original palette data with cached shading, animated lightning branches, sparks and glow. The surf follows the original camera projection and fade. Smaller reflections move with the simulation clock.
 

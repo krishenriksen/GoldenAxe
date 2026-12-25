@@ -173,7 +173,8 @@ internal static partial class Port
                 }
                 else
                     view[j+9] = (pose.Flash ? 1 : 0) | (pose.Grounded ? 2 : 0) | (pose.Struck ? 4 : 0)
-                        | (scene.IsCamp ? 8 : 0) | (pose.FlipY ? 16 : 0) | (pose.Stone << 8) | (pose.Palette << 16);
+                        | (scene.IsCamp ? 8 : 0) | (pose.FlipY ? 16 : 0) | (pose.Prone ? 32 : 0)
+                        | (pose.Stone << 8) | (pose.Palette << 16);
             }
         }
         fixed (int* p = view) return (int)p;

@@ -50,19 +50,14 @@ internal readonly record struct FighterArtwork(int Sheet, int Row, int Column)
         Row(7, 0, 38, 39, 40, 41, 42, 54, 55, 56, 57, 58, 59, 60);
         Row(7, 1, 332, 333, 334, 335, 336, 348, 349, 350, 351, 352, 353, 354);
         Row(7, 2, 908, 909, 910, 911, 912, 924, 925, 926, 927, 928, 929);
-        // beasts
-        Row(8, 0, 613, 614, 615, 616, 617, 618);
-        Row(8, 1, 619, 620, 621, 622, 623, 624);
-        Row(8, 2, 625, 626, 627, 628, 629, 630);
-        Row(8, 3, 631, 632, 633, 634, 635, 636);
-        Row(8, 4, 637, 181, 182, 183, 184, 185);
+        // Chicken mount. Dragons use sheets 22, 24 and 25.
+        Row(8, 4, -1, 181, 182, 183, 184, 185);
         Row(8, 5, 186, 187, 188, 189, 190, 191);
         Row(8, 6, 192, 193, 194, 195, 196, 197);
         Row(8, 7, 198, 199, 200, 201, 202, 203);
-        // saddles
-        Row(9, 0, 278, 279, 280, 281, 282, 283, 284, 285);
-        Row(9, 1, 388, 389, 390, 391, 392, 393, 286, 287);
-        Row(9, 2, 942, 943, 944, 945, 946, 947, 288, 297);
+        // Saddles. Ax's poses now use sheet 23 across all three mounts.
+        Row(9, 1, 388, 389, 390, 391, 392, 393);
+        Row(9, 2, 942, 943, 944, 945, 946, 947, -1, 297);
         Row(9, 3, 289, 290, 291, 292, 293, 294, 295, 296);
         Row(9, 4, 743, 744, 745, 746, 747, 748, 298, 294);
         Row(9, 5, 972, 973, 974, 975, 976, 977, 975, 972);
@@ -86,7 +81,7 @@ internal readonly record struct FighterArtwork(int Sheet, int Row, int Column)
         Row(12, 2, 792, 793, 794, 795, 796, 797, 798, 799);
         Row(12, 3, 800, 801, 802, 803, 804, 805, 806, 807);
         Row(12, 4, 808, 809, 810, 811, 812, 813, 814, 816);
-        Row(12, 5, 817, 818, 819, 820, 821, 822, 823, 824);
+        Row(12, 5, 817, 818, 819, -1, 821, 822, 823, 824);
         Row(12, 6, 825, 826, 827, 828, 829, 842, 843, 844);
         Row(12, 7, 845, 846, 847, 848, 849, 850, 851, 852);
         // armor
@@ -133,6 +128,20 @@ internal readonly record struct FighterArtwork(int Sheet, int Row, int Column)
         Row(19, 5, 1149, -1, 1151, 1152, -1, 1154, 1155);
         Row(19, 6, 1156, 1157, 1158, 1159, -1, 1161, 1162);
         Row(19, 7, -1, 1164, 1165, 1166, 1167, 1168, 1169);
+        // Wide resting poses get a full row each. Sheets 20 and 21 are expansion enemies.
+        Row(22, 0, 820);
+        Row(22, 1, 637);
+        Row(23, 0, 278, 279, 280, 281);
+        Row(23, 1, 282, 283, 284, 285);
+        Row(23, 2, 286, 287, 288);
+        Row(24, 0, 613, 614, 615);
+        Row(24, 1, 616, 617, 618);
+        Row(24, 2, 619, 620, 621);
+        Row(24, 3, 622, 623, 624);
+        Row(25, 0, 625, 626, 627);
+        Row(25, 1, 628, 629, 630);
+        Row(25, 2, 631, 632, 633);
+        Row(25, 3, 634, 635, 636);
         // The second walking direction uses the corresponding phase of the same stride.
         foreach (var first in new[] { 2, 299, 872, 111, 960 })
             for (int i = 0; i < 6; i++)
@@ -144,6 +153,6 @@ internal readonly record struct FighterArtwork(int Sheet, int Row, int Column)
 }
 
 internal readonly record struct DisplayPose(FighterArtwork Art, System.Drawing.Rectangle Bounds, int Facing, byte Opacity, bool Flash, bool Grounded,
-    byte Stone = 0, bool Struck = false, int Palette = 0, byte[] Effect = null, bool FlipY = false);
+    byte Stone = 0, bool Struck = false, int Palette = 0, byte[] Effect = null, bool FlipY = false, bool Prone = false);
 
 internal readonly record struct DisplaySurf(int Age, int Top, int Scroll, int Opacity);

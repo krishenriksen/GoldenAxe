@@ -16,7 +16,8 @@ const detail=document.getElementById('detail').getContext('2d');
 const images = [
   'forest.jpg', 'realms.jpg', 'intro.jpg', 'title.jpg', 'select.jpg', 'figures.png', 'ground.jpg',
   'walk.png', 'strikes.png', 'enemies.png', 'combos.png', 'recovery.png', 'running.png', 'special.png', 'throws.png',
-  'beasts.png', 'saddles.png', 'amazon.png', 'giants.png', 'bones.png', 'armor.png', 'warlord.png', 'town.png', 'others.png', 'spells.png', 'summon.png', 'finale.png','rift-foes.png','north-foes.png'
+  'beasts.png', 'saddles.png', 'amazon.png', 'giants.png', 'bones.png', 'armor.png', 'warlord.png', 'town.png', 'others.png', 'spells.png', 'summon.png', 'finale.png',
+  'rift-foes.png', 'north-foes.png', 'fallen.webp', 'ax-rider.webp', 'dragon-stride.webp', 'dragon-combat.webp'
 ].map(name => {
   const img = new Image();
   img.src = 'art/' + name;
