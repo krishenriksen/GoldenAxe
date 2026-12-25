@@ -11,7 +11,7 @@ namespace GoldenAxe;
 internal sealed class GameBackdrop : Image, IDisposable
 {
     private const int Block = 16;
-    private const int Columns = ArcadeData.Width / Block;
+    private const int Columns = ArcadeData.WideWidth / Block;
     private const int Rows = ArcadeData.Height / Block;
     private readonly int[] m_colours = new int[Columns * Rows];
     private readonly WriteableBitmap m_bitmap = new(new PixelSize(Columns, Rows),
@@ -28,7 +28,7 @@ internal sealed class GameBackdrop : Image, IDisposable
 
     public void Update(int[] frame, Size window)
     {
-        if (Math.Abs(window.Width - window.Height * ArcadeData.Width / ArcadeData.Height) < 1)
+        if (Math.Abs(window.Width - window.Height * ArcadeData.WideWidth / ArcadeData.Height) < 1)
             return;
 
         // Average 8 x 8 samples in each block. Linear magnification blends adjacent blocks.
@@ -38,7 +38,7 @@ internal sealed class GameBackdrop : Image, IDisposable
             int red = 0, green = 0, blue = 0;
             for (int y = 1; y < Block; y += 2)
             {
-                int start = (row * Block + y) * ArcadeData.Width + column * Block;
+                int start = (row * Block + y) * ArcadeData.WideWidth + column * Block;
                 for (int x = 1; x < Block; x += 2)
                 {
                     int pixel = frame[start + x];

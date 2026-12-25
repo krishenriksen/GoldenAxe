@@ -21,8 +21,8 @@ internal static class CastleRescue
     {
         var tick = game.RescuingCaptives ? game.EndStateTicks : 0;
         var throneCameraX = 4096 - 7 - data.Stops[^1];
-        var panX = (int)Math.Round(game.ViewCamera.X - throneCameraX);
-        if (panX >= ArcadeData.Width)
+        var panX = (int)Math.Round(game.DisplayX - throneCameraX);
+        if (panX >= screen.Width)
             return;
         var panY = (int)Math.Round(game.ViewCamera.Y - data.CameraRange(throneCameraX).High);
         var chain = Math.Clamp((tick - 150) / 2, 0, 76);

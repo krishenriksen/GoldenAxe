@@ -38,10 +38,10 @@ internal static class TurtleVillageSurf
             var center = cameraX + (int)Math.Round(23 * Math.Sin(phase) + row * 3);
             const int spacing = 113, radius = 23;
             center = (center % spacing + spacing) % spacing - spacing;
-            for (; center - radius < ArcadeData.Width; center += spacing)
-            for (var x = Math.Max(0, center - radius); x < Math.Min(ArcadeData.Width, center + radius); x++)
+            for (; center - radius < screen.Width; center += spacing)
+            for (var x = Math.Max(0, center - radius); x < Math.Min(screen.Width, center + radius); x++)
             {
-                var offset = y * ArcadeData.Width + x;
+                var offset = y * screen.Width + x;
                 var crest = screen.Pixels[offset] - PaletteStart;
                 if (crest is < 0 or > 9)
                     continue;

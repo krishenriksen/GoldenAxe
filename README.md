@@ -19,6 +19,8 @@ My aim was to keep the graphics and behaviour authentic, but with extra touches 
 - **Smoother palette transitions.** Green creeps into the trees as you cross the first forest. Later, the sky over the eagle’s back fades from blue to peach.
 - **Full-campaign autoplay.** Leave the title running and watch the hero break out of a crowd, pick a moment to spend potions and take on Death Adder.
 - **A little company at camp.** While the thieves make off with your potions, a frog goes hopping past the sleeping party.
+- **Widescreen gameplay** shows 400 × 224 pixels on desktop. In the browser, gameplay fills the window width and shows at least 25% more horizontal scenery than the arcade view. On wider displays, the camera reveals more of the map while preserving sprite proportions. Title art and story maps stay centered at 320 × 224.
+- **Online co-op** lets two or three players share the campaign from separate browsers with a room code.
 - **A gentler camera** follows the action over ledges and bridges.
 - **A glint on the water** catches the swell beneath Turtle Village.
 
@@ -93,13 +95,26 @@ You’ll need to host it yourself. If you have Docker, download or clone this re
 docker compose up -d --build
 ```
 
-Open [localhost:8088](http://localhost:8088/), click **Play**, then press **S** at the title screen. On a touchscreen, tap **Attack**.
+Open [localhost:8088](http://localhost:8088/), click **Play solo**, then press **S** at the title screen. On a touchscreen, tap **Attack**.
 
 - Use the keyboard controls above, the on-screen buttons or a standard gamepad. Gamepads need localhost or HTTPS.
 - Use **Fullscreen** to fill the screen and **CRT** or **F2** to toggle scanlines.
 - **Save** and **Load** use one checkpoint per browser profile and site address. Clearing site data removes it.
 
 Docker exposes port 8088 on all network interfaces. Keep it on a private network. To play on another device, open the host computer’s LAN address on port 8088. Run `docker compose down` to stop the server.
+
+### Online co-op
+
+1. Everyone opens the same game server. On another device, use the server’s network address instead of localhost.
+2. The host selects **Online co-op**, chooses a fighter, room size and difficulty, leaves the code blank and clicks **Create room**. The default is three players. Choose **2 players** for a pair.
+3. Each guest selects **Online co-op**, picks a fighter, enters the same eight-character code and clicks **Join room**. The lobby shows the lineup. If a fighter is already taken, the server assigns the next available one in join order.
+4. The campaign starts as soon as the room fills. A three-player party includes Ax Battler, Tyris Flare and Gilius Thunderhead.
+
+Everyone uses the usual controls on their own device. Any player can advance dialogue or pause for the team. Stay together to scroll. Each fighter has separate health and magic. The team shares spare lives. Anyone who falls with no spares rejoins when the survivors reach camp.
+
+Rooms expire after ten minutes of waiting. Leaving or losing the connection ends the session for everyone. Save and Load are available in solo play only.
+
+The included server synchronizes inputs over WebSockets at 60 ticks per second. For play across networks, all players need access to the same server, for example through a private VPN. If you use an HTTPS reverse proxy, forward WebSocket upgrades for `/coop` and preserve the original Host header. Room codes work on a single server instance.
 
 ### Build without Docker
 
@@ -108,10 +123,12 @@ Install the .NET 8 SDK, Python 3 with Pillow, and Node.js. The browser project u
 ```sh
 python3 Browser/pack.py
 dotnet publish Browser/Browser.csproj -c Release -o dist
-python3 -m http.server 8088 --bind 127.0.0.1 --directory dist/wwwroot
+dotnet publish BrowserServer/BrowserServer.csproj -c Release -o dist
+cd dist
+dotnet BrowserServer.dll --urls http://0.0.0.0:8088
 ```
 
-Open [the local game](http://127.0.0.1:8088/). To use another web server, serve the contents of `dist/wwwroot` and set the MIME type for `.wasm` to `application/wasm`. The packer converts PNGs and decompresses Brotli data before compilation. Run it again after changing the assets. See the [asset notice](GoldenAxe/Assets/GoldenAxe/NOTICE.txt) for credits and usage information.
+Open [the local game](http://127.0.0.1:8088/). For solo play on a static web server, serve the contents of `dist/wwwroot` and set the MIME type for `.wasm` to `application/wasm`. The packer converts PNGs and decompresses Brotli data before compilation. Run it again after changing the assets. See the [asset notice](GoldenAxe/Assets/GoldenAxe/NOTICE.txt) for credits and usage information.
 
 ## A couple of my other projects
 

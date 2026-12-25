@@ -8,7 +8,7 @@ namespace GoldenAxe;
 internal static partial class Port
 {
     static Campaign game;
-    static readonly int[] pixels = GC.AllocateArray<int>(320 * 224, pinned: true);
+    static readonly int[] pixels = GC.AllocateArray<int>(ArcadeData.MaxViewWidth * ArcadeData.Height, pinned: true);
     public static void Main() { }
     [JSImport("store", "host")] internal static partial void Store(string name, string value);
     [JSExport]
@@ -28,6 +28,27 @@ internal static partial class Port
         if (name == "F5" && down && File.Exists(SaveGameStore.DefaultFile))
             Store("save", File.ReadAllText(SaveGameStore.DefaultFile));
     }
+    [JSExport]
+    public static void Online(int hero, int partner, int third, int difficulty, int seed) =>
+        game.StartOnline(hero, partner, difficulty, seed, third);
+
+    [JSExport]
+    public static unsafe int OnlineTick(int buttons, bool render)
+    {
+        game.OnlineTick(buttons, render);
+        if (game.OnlineFinished) return -1;
+        if (!render) return 0;
+        game.CopyFrame(pixels);
+        fixed (int* p = pixels) return (int)p;
+    }
+
+    [JSExport] public static int Resize(int width)
+    {
+        width = Math.Clamp(width, ArcadeData.WideWidth, ArcadeData.MaxViewWidth);
+        game.ResizeView(width);
+        return width;
+    }
+
     [JSExport] public static void Clear() => game.ClearInput();
     [JSExport]
     public static unsafe int Tick(double dt)

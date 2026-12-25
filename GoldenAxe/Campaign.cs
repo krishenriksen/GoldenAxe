@@ -32,7 +32,10 @@ internal sealed class Campaign : IDisposable
     private readonly KeyboardController m_keyboard = new();
     private readonly HashSet<Key> m_pressedKeys = [];
     private readonly HashSet<Key> m_gamepadKeys = [];
-    private readonly PixelScreenData m_pixels;
+    private readonly PixelScreenData m_arcade;
+    private PixelScreenData m_wide;
+    private readonly int[] m_card = new int[ArcadeData.Width * ArcadeData.Height];
+    private PixelScreenData m_pixels;
     private double m_accumulator;
     private int m_endTicks;
     private Rgb[][] m_fadePalettes;
@@ -66,7 +69,7 @@ internal sealed class Campaign : IDisposable
         return fadeTicks < duration ? Math.Clamp(fadeTicks * 30 / duration, 0, 30) : Math.Min(30, game.TickCount);
     }
     private bool IsInteractive => m_controller == null;
-    private bool CanSave => IsInteractive && CanPause && m_map == null && !m_game.Complete && !m_game.GameOver;
+    private bool CanSave => m_onlineControllers == null && IsInteractive && CanPause && m_map == null && !m_game.Complete && !m_game.GameOver;
 
     public void SetKey(Key key, bool down) => SetKey(key, down, m_pressedKeys, m_gamepadKeys);
 
@@ -130,7 +133,8 @@ internal sealed class Campaign : IDisposable
     {
         m_saveGame = saveGame ?? new SaveGameStore(SaveGameStore.DefaultFile);
         LoadArea(0);
-        m_pixels = new PixelScreenData(ArcadeData.Width, ArcadeData.Height, m_data.Palette);
+        m_pixels = m_arcade = new PixelScreenData(ArcadeData.Width, ArcadeData.Height, m_data.Palette);
+        m_wide = new PixelScreenData(ArcadeData.WideWidth, ArcadeData.Height, m_data.Palette);
         m_intro = ArcadeTitleCard.Load("intro.png", m_data.Palette.Length);
         m_introTicks = m_intro == null ? 0 : IntroDurationTicks;
         m_title = ArcadeTitleCard.TryLoad(System.IO.Path.Combine(ArcadeData.LocalAssetDirectory, "title.png"), m_data.Palette.Length);
@@ -139,6 +143,42 @@ internal sealed class Campaign : IDisposable
             m_title = ArcadeTitleCard.Load("title.png", m_data.Palette.Length);
         m_audio = sound ? ArcadeAudio.TryOpen() : null;
         StartCycle();
+    }
+
+    private KeyboardController[] m_onlineControllers;
+    private long m_onlineTick;
+    private int m_previousButtons;
+    private static readonly Key[] s_buttons =
+        [Key.Left, Key.Right, Key.Up, Key.Down, Key.S, Key.LeftShift, Key.D, Key.A, Key.P];
+    internal bool OnlineFinished { get; private set; }
+
+    internal void StartOnline(int hero, int partner, int difficulty, int seed, int third = -1)
+    {
+        ResetScreens();
+        m_introTicks = 0;
+        m_titleSeconds = null;
+        m_onlineControllers = third < 0 ? [m_keyboard, new()] : [m_keyboard, new(), new()];
+        m_onlineTick = m_previousButtons = 0;
+        OnlineFinished = false;
+        LoadArea(0);
+        m_album = new VictoryAlbum(new Random(seed));
+        BeginArea(new Game(m_data, hero, new Random(seed), playOpening: true,
+            difficulty: (Difficulty)difficulty, partners: third < 0 ? [partner] : [partner, third]));
+    }
+
+    internal void OnlineTick(int buttons, bool render)
+    {
+        // Double taps use the shared clock, including when a client catches up after a delay.
+        for (var player = 0; player < m_onlineControllers.Length; player++)
+        for (var i = 0; i < s_buttons.Length; i++)
+        {
+            var mask = 1 << (player * s_buttons.Length + i);
+            if (((buttons ^ m_previousButtons) & mask) != 0)
+                m_onlineControllers[player].SetKey(s_buttons[i], (buttons & mask) != 0, m_onlineTick * 1000 / 60);
+        }
+        m_previousButtons = buttons;
+        m_onlineTick++;
+        UpdateScene(1.0 / 60, render);
     }
 
     public void Update(double elapsed)
@@ -151,19 +191,28 @@ internal sealed class Campaign : IDisposable
             m_renderer.DrawSavedLabel(m_pixels, (byte)(255 * Math.Min(1, m_savedSeconds / 0.75)));
     }
 
-    private void UpdateScene(double elapsed)
+    private void UpdateScene(double elapsed, bool render = true)
     {
-        if (m_keyboard.TakePausePress() && CanPause)
+        var second = m_onlineControllers?[1].Read() ?? default;
+        var third = m_onlineControllers?.Length == 3 ? m_onlineControllers[2].Read() : default;
+        var pause = m_keyboard.TakePausePress();
+        if (m_onlineControllers != null)
+            for (var i = 1; i < m_onlineControllers.Length; i++)
+                pause |= m_onlineControllers[i].TakePausePress();
+        if (pause && CanPause)
         {
+            second = third = default;
             m_pause.Toggle(m_game, m_map != null);
             m_audio?.SetPaused(m_pause.Paused);
             m_keyboard.Read();
         }
+        m_pause.Advance(m_game, elapsed);
         if (m_pause.Paused)
         {
             m_keyboard.Read();
+            if (!render) return;
             Draw(FadeLevel(m_game, m_endTicks));
-            m_pause.Draw(m_pixels, m_renderer, m_game, elapsed);
+            m_pause.Draw(m_pixels, m_renderer, m_game);
             return;
         }
         if (m_introTicks == 0 && m_titleSeconds is double titleAge)
@@ -177,8 +226,11 @@ internal sealed class Campaign : IDisposable
         else
         {
             m_mapSeconds += Math.Max(0, elapsed);
-            if (ShowingAlbum ? AlbumBrightness <= 0 : (IsInteractive && m_keyboard.Read().AdvanceDialogue) || !m_map.AdvanceTo(m_mapSeconds))
+            var skip = IsInteractive && (m_keyboard.Read().AdvanceDialogue || second.AdvanceDialogue || third.AdvanceDialogue);
+            if (ShowingAlbum && skip) m_albumFadeAt = Math.Min(m_albumFadeAt, m_mapSeconds);
+            if (ShowingAlbum ? AlbumBrightness <= 0 : skip || !m_map.AdvanceTo(m_mapSeconds))
             {
+                m_pixels = m_arcade;
                 m_map.Draw(m_pixels, null, double.PositiveInfinity);
                 m_map.Dispose();
                 m_map = null;
@@ -214,7 +266,7 @@ internal sealed class Campaign : IDisposable
                 }
                 continue;
             }
-            m_game.Tick(IsInteractive ? m_keyboard.Read() : m_controller.Read(m_game));
+            m_game.Tick(IsInteractive ? m_keyboard.Read() : m_controller.Read(m_game), second, third);
             if ((m_game.Complete || m_game.GameOver) && ++m_endTicks >= EndDelayTicks(m_game))
             {
                 m_keyboard.Clear();
@@ -250,16 +302,40 @@ internal sealed class Campaign : IDisposable
             var levelVisible = m_map == null && m_introTicks == 0 && !m_titleSeconds.HasValue && m_selection == null;
             audio.Update(music, elapsed, ShowingAlbum ? (float)AlbumBrightness : levelVisible ? fade / 30f : m_selection?.Brightness ?? 1f);
         }
+        if (!render) return;
         Draw(fade);
         if (CanPause && m_map == null)
-            m_pause.Draw(m_pixels, m_renderer, m_game, elapsed);
+            m_pause.Draw(m_pixels, m_renderer, m_game);
     }
 
-    public void CopyFrame(Span<int> destination) => m_pixels.CopyToBgra(destination);
+    internal void ResizeView(int width)
+    {
+        if (width == m_wide.Width) return;
+        if (width is < ArcadeData.WideWidth or > ArcadeData.MaxViewWidth)
+            throw new ArgumentOutOfRangeException(nameof(width));
+        m_wide = new PixelScreenData(width, ArcadeData.Height, m_data.Palette);
+        m_game.ViewWidth = width;
+        if (m_pause.Paused) m_pause.PositionFrog(m_game, m_map != null);
+    }
+
+    public void CopyFrame(Span<int> destination)
+    {
+        if (m_pixels == m_wide)
+        {
+            m_pixels.CopyToBgra(destination);
+            return;
+        }
+        // Title, selection and map recordings are fixed-size arcade artwork.
+        m_arcade.CopyToBgra(m_card);
+        destination.Fill(unchecked((int)0xff000000));
+        var margin = (m_wide.Width - ArcadeData.Width) / 2;
+        for (var y = 0; y < ArcadeData.Height; y++)
+            m_card.AsSpan(y * ArcadeData.Width, ArcadeData.Width).CopyTo(destination[(y * m_wide.Width + margin)..]);
+    }
 
     private void Draw(int fade)
     {
-        var pixels = m_pixels;
+        var pixels = m_pixels = CanPause && m_map == null ? m_wide : m_arcade;
         if (m_map != null)
         {
             pixels.OutputColorCurve = null;
@@ -340,6 +416,11 @@ internal sealed class Campaign : IDisposable
 
     private void StartCycle()
     {
+        if (m_onlineControllers != null)
+        {
+            OnlineFinished = true;
+            return;
+        }
         ResetScreens();
         LoadArea(0);
         StartGame(HeroPreference.Selected);
@@ -368,6 +449,7 @@ internal sealed class Campaign : IDisposable
     {
         m_savedSeconds = 0;
         m_game = game;
+        game.ViewWidth = m_wide.Width;
         m_checkpoint = game.CreateCheckpoint();
         if (m_audio != null)
             m_game.PlaySound = m_audio.Play;

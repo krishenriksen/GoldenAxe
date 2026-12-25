@@ -54,7 +54,7 @@ internal static class PotionSparkles
             // Full-meter pickups still sparkle locally, but do not pretend to add another HUD potion.
             if (pickup.Slot < 0)
                 continue;
-            var targetX = 109 + Math.Min(pickup.Slot, game.Character.PotionCapacity - 1) * 10;
+            var targetX = ArcadeRenderer.MeterLeft(game, pickup.PlayerIndex) + 5 + pickup.Slot * 10;
             for (var i = 2; i >= 0; i--)
             {
                 var age = game.TickCount - pickup.Tick - 5 - i * 5;

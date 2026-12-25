@@ -39,11 +39,18 @@ internal sealed class CampRound
         m_data = data;
         m_bedsidePotions = bedsidePotions;
         var hero = game.Hero;
-        game.Actors.RemoveAll(a => a != hero);
-        hero.Mount = hero.Victim = hero.HeldBy = null;
-        hero.Vx = hero.Vy = 0;
-        hero.Invulnerable = 0;
-        hero.Facing = 1;
+        game.Actors.RemoveAll(a => !a.IsHero);
+        // Eliminated fighters rejoin the party at camp.
+        foreach (var player in game.Players)
+        {
+            if (game.Players.Length > 1 && player.Health <= 0) player.Health = game.HeroHealthLimit;
+            player.Mount = player.Victim = player.HeldBy = null;
+            player.Vx = player.Vy = 0;
+            player.Invulnerable = 0;
+            player.Facing = player == hero ? 1 : -1;
+            player.SetState(FighterState.Sleeping);
+            player.Animation.HoldFrame(player.Character.SleepFrame);
+        }
         var spot = data.CampSpawns.First(s => s.Routine == 0x2b0ae);
         hero.X = spot.X;
         // Keep the camp group above the HUD within the captured camera bounds.
@@ -55,8 +62,13 @@ internal sealed class CampRound
         while (back >= 3976 && game.Ground(hero.X, back - 8) == hero.Y)
             back -= 8;
         m_frogOrigin = (hero.X - 76, back + 10);
-        hero.SetState(FighterState.Sleeping);
-        hero.Animation.HoldFrame(game.Character.SleepFrame);
+        for (var i = 1; i < game.Players.Length; i++)
+        {
+            var partner = game.Players[i];
+            partner.X = hero.X + (i == 1 ? 54 : 86);
+            partner.Z = game.FindFloor(partner.X, hero.Z - (i - 1) * 20, keepVisible: true);
+            partner.Y = game.Ground(partner.X, partner.Z);
+        }
         var fireX = hero.X + 24;
         var fire = game.Add(ActorKind.Campfire, Moves.Thief, 0x45, 1, fireX, game.FindFloor(fireX, hero.Z + 2));
         fire.Animation.Play(0x18aa6);
@@ -77,7 +89,7 @@ internal sealed class CampRound
         var phase = Math.Min(age % (hopTicks + pauseTicks) / (double)hopTicks, 1);
         var x = start.X + m_frogExitDirection * stride * (age / (hopTicks + pauseTicks) + phase);
         var screenX = m_game.ProjectView(x, start.Z, 0).X;
-        if (screenX < -20 || screenX > ArcadeData.Width + 20)
+        if (screenX < -20 || screenX > m_game.ViewWidth + 20)
             return null;
         return (HopFrame(phase), x, start.Z, start.Ground, 52 * phase * (1 - phase), m_frogExitDirection < 0);
     }
@@ -117,7 +129,7 @@ internal sealed class CampRound
             if (dx * dx + dz * dz > 44 * 44)
                 return;
             var screenX = m_game.ProjectView(frog.X, frog.Z, 0).X;
-            m_frogExitDirection = screenX < ArcadeData.Width / 2 ? -1 : 1;
+            m_frogExitDirection = screenX < m_game.ViewWidth / 2 ? -1 : 1;
         }
         // Finish an airborne hop before turning towards the exit.
         if (frog.Height == 0)
@@ -141,7 +153,10 @@ internal sealed class CampRound
         // Wake shortly after the theft, or when a thief approaches an empty-handed hero.
         // Keep a deadline in case terrain prevents the thieves from reaching camp.
         if (hero.State == FighterState.Sleeping && (m_wakeTick > 0 && Ticks >= m_wakeTick || Ticks >= 450))
-            hero.SetState(FighterState.GettingUp, hero.Moves.GetUp);
+        {
+            foreach (var player in m_game.Players)
+                player.SetState(FighterState.GettingUp, player.Moves.GetUp);
+        }
     }
 
     public void AfterTick()

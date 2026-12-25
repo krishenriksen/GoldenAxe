@@ -4,10 +4,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3-pil nod
 WORKDIR /src
 COPY Browser/Browser.csproj Browser/
 RUN dotnet restore Browser/Browser.csproj
+COPY BrowserServer/ BrowserServer/
+RUN dotnet publish BrowserServer -c Release -o /server
 COPY GoldenAxe/ GoldenAxe/
 COPY Browser/ Browser/
 RUN python3 Browser/pack.py && dotnet publish Browser/Browser.csproj --no-restore -c Release -o /out
 
-FROM nginx:alpine
-COPY Browser/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /out/wwwroot/ /usr/share/nginx/html/
+FROM mcr.microsoft.com/dotnet/aspnet:8.0-bookworm-slim
+WORKDIR /app
+COPY --from=build /server/ ./
+COPY --from=build /out/wwwroot/ ./wwwroot/
+USER $APP_UID
+ENTRYPOINT ["dotnet", "BrowserServer.dll"]

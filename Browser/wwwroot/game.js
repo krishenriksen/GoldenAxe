@@ -1,12 +1,34 @@
 const $=s=>document.querySelector(s), play=$('#play'), screenBox=$('#screen');
-const ctx=$('canvas').getContext('2d',{alpha:false}), frame=ctx.createImageData(320,224);
-const rgba=new Uint32Array(frame.data.buffer);
+const ctx=$('canvas').getContext('2d',{alpha:false});
+let frame,rgba,resizeTimer;
+function fitView(){
+  const {canvas}=ctx;
+  const touch=$('#touch');
+  const controls=$('nav').offsetHeight+$('footer').offsetHeight+
+    (getComputedStyle(touch).position==='fixed'?0:touch.offsetHeight);
+  const height=Math.max(1,window.innerHeight-controls-1);
+  // Keep the 224-pixel vertical scale. Wider windows reveal more scenery.
+  const width=game.Resize(2*Math.ceil(window.innerWidth*canvas.height/height/2));
+  if(frame?.width===width)return;
+  canvas.width=width;
+  screenBox.style.aspectRatio=width+'/'+canvas.height;
+  frame=ctx.createImageData(width,canvas.height);
+  rgba=new Uint32Array(frame.data.buffer);
+}
+function scheduleFit(){
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(fitView,100);
+}
 let game, runtime, running=false, last=0, toast;
 function notice(message){
   $('#notice').textContent=message;
   clearTimeout(toast); toast=setTimeout(()=>$('#notice').textContent='',3500);
 }
 function fail(e){
+  clearInterval(heartbeat);
+  socket?.close();socket=null;
+  lobby.close();
+  $('#coop').hidden=true;
   console.error(e); running=false; $('#cover').hidden=false;
   play.disabled=false;play.textContent='Retry';play.onclick=()=>location.reload();
   $('#notice').textContent=String(e).slice(0,160);
@@ -26,7 +48,7 @@ function clip(id){
   return clips.get(id);
 }
 async function effect(id,pan,volume){
-  if(!ac||muted)return;
+  if(!ac||muted||document.hidden)return;
   const buffer=await clip(id); if(!buffer)return;
   const node=ac.createBufferSource(),g=ac.createGain(),p=ac.createStereoPanner();
   node.buffer=buffer;g.gain.value=volume;p.pan.value=2*pan-1;
@@ -49,8 +71,114 @@ function music(id,volume,start,end){
 }
 function pause(value){paused=value;if(ac)(paused||document.hidden?ac.suspend():ac.resume()).catch(()=>{})}
 const held=new Map();
+let socket, heartbeat, online=false;
+const frames=[];
+function advanceOnline(count,render){
+  let ptr;
+  for(let i=0;i<count;i++){
+    ptr=game.OnlineTick(frames.shift(),render&&i===count-1);
+    if(ptr===-1){endOnline('Run complete');return 0}
+  }
+  return ptr;
+}
+const buttons={Left:1,Right:2,Up:4,Down:8,S:16,LeftCtrl:16,RightCtrl:16,LeftShift:32,RightShift:32,D:64,Space:64,A:128,Tab:128,P:256};
+function sendInput(){
+  if(socket?.readyState!==WebSocket.OPEN)return;
+  let mask=0;
+  for(const key of held.values())mask|=buttons[key]||0;
+  socket.send(new Uint8Array([mask&255,mask>>8]));
+}
+function endOnline(message){
+  running=false;
+  clearInterval(heartbeat);
+  socket?.close();socket=null;
+  pause(true);
+  $('#session').textContent=message;
+  $('#leave').textContent='Return to menu';
+}
+const lobby=$('#lobby'),room=$('#room');
+$('#coop').onclick=()=>lobby.showModal();
+$('#leave').onclick=()=>location.reload();
+$('#back').onclick=$('#cancel').onclick=()=>lobby.close();
+lobby.onclose=()=>{
+  if(online)return;
+  clearInterval(heartbeat);
+  socket?.close();socket=null;
+  $('#setup').hidden=false;$('#waiting').hidden=true;
+};
+room.oninput=()=>{
+  const joining=!!room.value;
+  $('#party').hidden=$('#level').hidden=joining;
+  $('#connect').textContent=joining?'Join room':'Create room';
+  $('#hint').textContent=joining?'If your fighter is taken, you get the next available one.':'Share the code with your team. The game starts when the room fills.';
+  $('#error').textContent='';
+};
+$('#copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('#code').value);$('#copy').textContent='Copied'}
+  catch{getSelection().selectAllChildren($('#code'));$('#copy').textContent='Select and copy'}
+};
+$('#setup').onsubmit=e=>{
+  e.preventDefault();
+  try{unlock()}catch(e){console.warn(e)}
+  const url=new URL('/coop',location.href);
+  url.protocol=location.protocol==='https:'?'wss:':'ws:';
+  url.search=new URLSearchParams({room:room.value.toUpperCase(),size:$('#size').value,hero:$('#hero').selectedIndex,difficulty:$('#difficulty').selectedIndex});
+  const ws=socket=new WebSocket(url);
+  ws.binaryType='arraybuffer';
+  $('#setup').hidden=true;$('#waiting').hidden=false;
+  $('#status').textContent='Connecting…';$('#code').value='';$('#copy').hidden=true;
+  $('#roster').replaceChildren();
+  heartbeat=setInterval(sendInput,5000);
+  ws.onmessage=({data})=>{
+    if(socket!==ws||(!online&&!lobby.open))return;
+    try{
+      if(typeof data!=='string'){
+        if(frames.length>=600){endOnline('Connection fell behind');return}
+        frames.push(new DataView(data).getInt32(0,true));
+        // Browsers suspend animation frames in background tabs. Keep the simulation in sync.
+        if(document.hidden)advanceOnline(frames.length,false);
+        return;
+      }
+      const {code,seat,size,heroes,difficulty,seed}=JSON.parse(data);
+      const fighter=i=>$('#hero').options[heroes[i]].text;
+      if(code){
+        $('#status').textContent=heroes.length+' of '+size+' players ready. Share this room code to join.';
+        $('#roster').replaceChildren();
+        for(let i=0;i<size;i++){
+          const item=document.createElement('li');
+          const ready=i<heroes.length;
+          item.classList.toggle('empty',!ready);
+          item.textContent='P'+(i+1)+' · '+(ready?fighter(i):'Waiting…')+(i===seat?' (you)':'');
+          $('#roster').append(item);
+        }
+        $('#code').value=code;$('#copy').hidden=false;$('#copy').textContent='Copy code';
+        return;
+      }
+      game.Online(heroes[0],heroes[1],heroes[2]??-1,difficulty,seed);
+      online=running=true;lobby.close();
+      $('#cover').hidden=true;$('#leave').hidden=false;
+      document.body.classList.add('online');
+      $('#session').textContent='P'+(seat+1)+' · '+fighter(seat);
+      fitView();
+      requestAnimationFrame(draw);
+    }catch(error){fail(error)}
+  };
+  ws.onclose=e=>{
+    if(socket!==ws)return;
+    clearInterval(heartbeat);
+    if(online){endOnline('Room closed');return}
+    socket=null;$('#setup').hidden=false;$('#waiting').hidden=true;
+    $('#error').textContent=e.reason||'Could not connect. Check the co-op server and try again.';
+  };
+};
 function input(token,key,down){
   if(!running)return;
+  if(online){
+    if(!buttons[key]||held.has(token)===down)return;
+    if(down)held.set(token,key);else held.delete(token);
+    sendInput();
+    return;
+  }
   if(down && key==='F9' && !read('save'))notice('No browser checkpoint found');
   if(down){
     if(held.has(token))return;
@@ -66,7 +194,7 @@ for(const type of ['keydown','keyup'])addEventListener(type,e=>{
   if(!keys[e.code])return;
   e.preventDefault();if(!e.repeat)input(e.code,keys[e.code],type==='keydown');
 });
-addEventListener('blur',()=>{held.clear();game?.Clear()});
+addEventListener('blur',()=>{held.clear();if(online)sendInput();else game?.Clear()});
 document.onvisibilitychange=()=>{last=0;pause(paused)};
 for(const btn of document.querySelectorAll('[data-key]')){
   btn.onpointerdown=e=>{e.preventDefault();btn.setPointerCapture(e.pointerId);input(e.pointerId,btn.dataset.key,true)};
@@ -86,11 +214,19 @@ function poll(){
 }
 const mappings=[['LeftShift',4],['S',2],['D',3],['A',1],['P',9],['Escape',8],['Up',12,1,-1],['Down',13,1,1],['Left',14,0,-1],['Right',15,0,1]];
 function draw(now){
+  if(!running)return;
   try{
     if(!last||now-last>=15){
       poll();
-      const ptr=game.Tick(last?(now-last)/1000:1/60)>>>0;last=now;
-      const src=new Uint32Array(runtime.Module.HEAPU8.buffer,ptr,rgba.length);
+      let ptr;
+      if(online){
+        if(!frames.length){requestAnimationFrame(draw);return}
+        // Never skip simulation ticks. Draw once after processing a network burst.
+        ptr=advanceOnline(Math.min(12,frames.length),true);
+        if(!running)return;
+      }else ptr=game.Tick(last?(now-last)/1000:1/60);
+      last=now;
+      const src=new Uint32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,rgba.length);
       for(let i=0;i<src.length;i++){
         const c=src[i];rgba[i]=0xff000000|(c&0xff00)|((c&255)<<16)|((c>>>16)&255);
       }
@@ -107,7 +243,11 @@ async function init(){
   play.textContent='Preparing arcade…';
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
   game.Start(read('save'),read('hero'));
-  play.disabled=false;play.textContent='Play';
+  fitView();
+  addEventListener('resize',scheduleFit);
+  const observer=new ResizeObserver(scheduleFit);
+  for(const element of document.querySelectorAll('nav,footer,#touch'))observer.observe(element);
+  play.disabled=false;play.textContent='Play solo';$('#coop').hidden=false;
   play.onclick=()=>{
     try{unlock()}catch(e){console.warn(e)}
     $('#cover').hidden=true;running=true;
@@ -117,7 +257,7 @@ async function init(){
     const resume=document.createElement('button');
     resume.textContent='Load checkpoint';
     resume.onclick=()=>{play.click();tap('F9')};
-    $('#cover').append(resume);
+    $('#actions').append(resume);
   }
   play.focus({preventScroll:true});
 }

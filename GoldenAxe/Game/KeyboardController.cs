@@ -25,7 +25,9 @@ internal sealed class KeyboardController
     private Key m_runDirection;
     private long m_lastDirectionTime;
 
-    public void SetKey(Key key, bool down)
+    public void SetKey(Key key, bool down) => SetKey(key, down, Environment.TickCount64);
+
+    internal void SetKey(Key key, bool down, long timeMs)
     {
         lock (m_lock)
         {
@@ -61,10 +63,9 @@ internal sealed class KeyboardController
                     break;
                 case Key.Left:
                 case Key.Right:
-                    var now = Environment.TickCount64;
-                    m_runDirection = m_lastDirection == key && now - m_lastDirectionTime < 250 ? key : Key.None;
+                    m_runDirection = m_lastDirection == key && timeMs - m_lastDirectionTime < 250 ? key : Key.None;
                     m_lastDirection = key;
-                    m_lastDirectionTime = now;
+                    m_lastDirectionTime = timeMs;
                     break;
             }
         }

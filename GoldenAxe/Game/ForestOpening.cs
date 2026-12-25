@@ -39,6 +39,13 @@ internal sealed class ForestOpening
         game.Hero.X = game.Progress - 32;
         game.Hero.Z = villager.Z + 16;
         game.Hero.Y = game.Ground(game.Hero.X, game.Hero.Z);
+        for (var i = 1; i < game.Players.Length; i++)
+        {
+            var partner = game.Players[i];
+            partner.X = game.Hero.X - 32 * i;
+            partner.Z = game.Hero.Z + (i == 1 ? -24 : 12);
+            partner.Y = game.Ground(partner.X, partner.Z);
+        }
     }
 
     public bool Tick(Game game, bool advanceDialogue)
@@ -112,6 +119,15 @@ internal sealed class ForestOpening
         else
             hero.Animation.Play(hero.Moves.Idle);
         hero.Animation.Tick();
+
+        for (var i = 1; i < game.Players.Length; i++)
+        {
+            var partner = game.Players[i];
+            partner.X = hero.X - 32 * i;
+            partner.Y = game.Ground(partner.X, partner.Z);
+            partner.Animation.Play(hero.Animation.Address == hero.Moves.Run ? partner.Moves.Run : partner.Moves.Idle);
+            partner.Animation.Tick();
+        }
 
         if (time < 146)
             return false;

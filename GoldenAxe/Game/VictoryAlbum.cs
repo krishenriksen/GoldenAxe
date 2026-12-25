@@ -8,14 +8,15 @@ internal sealed class VictoryAlbum
     private const int Width = 92, Height = 68;
     private readonly int[][] m_photos = new int[ArcadeData.AreaCount][];
     private readonly int[] m_scores = new int[ArcadeData.AreaCount];
-    private readonly int[] m_frame = new int[ArcadeData.Width * ArcadeData.Height];
+    private int[] m_frame;
     private readonly (int X, int Y, double Angle)[] m_places = new (int, int, double)[ArcadeData.AreaCount];
 
-    public VictoryAlbum()
+    public VictoryAlbum(Random random = null)
     {
+        random ??= Random.Shared;
         for (var i = 0; i < m_places.Length; i++)
-            m_places[i] = (90 + i * 34 + Random.Shared.Next(-13, 14), 137 + Random.Shared.Next(-15, 16),
-                Random.Shared.NextDouble() * 0.42 - 0.21);
+            m_places[i] = (90 + i * 34 + random.Next(-13, 14), 137 + random.Next(-15, 16),
+                random.NextDouble() * 0.42 - 0.21);
     }
 
     public void Consider(Game game, PixelScreenData screen, ArcadeRenderer renderer)
@@ -25,7 +26,7 @@ internal sealed class VictoryAlbum
 
         var hero = game.Hero;
         var feet = game.ProjectView(hero.X, hero.Z, hero.Y);
-        if (feet.X is < 14 or > 306 || feet.Y is < 60 or > 210) return;
+        if (feet.X < 14 || feet.X > screen.Width - 14 || feet.Y is < 60 or > 210) return;
         Fighter subject = null;
         double nearest = 96;
         foreach (var actor in game.Actors)
@@ -33,7 +34,7 @@ internal sealed class VictoryAlbum
             if ((!actor.IsEnemy && actor.Kind != ActorKind.Thief) || actor.IsGone || actor.WaitingUnderMound) continue;
             if (hero.Victim != null && actor != hero.Victim) continue;
             var point = game.ProjectView(actor.X, actor.Z, actor.Y);
-            if (point.X is < 12 or > 308 || point.Y is < 55 or > 214) continue;
+            if (point.X < 12 || point.X > screen.Width - 12 || point.Y is < 55 or > 214) continue;
             var distance = Math.Abs(point.X - feet.X) + Math.Abs(point.Y - feet.Y);
             if (distance >= nearest) continue;
             nearest = distance;
@@ -55,10 +56,10 @@ internal sealed class VictoryAlbum
         var scale = Math.Max(1.0, Math.Max((bounds.Width + 16.0) / Width, (bounds.Height + 14.0) / Height));
         int cropWidth = (int)Math.Ceiling(scale * Width), cropHeight = (int)Math.Ceiling(scale * Height);
         const int topMargin = 23, bottomMargin = 19;
-        if (cropWidth > ArcadeData.Width || cropHeight > ArcadeData.Height - topMargin - bottomMargin) return;
+        if (cropWidth > screen.Width || cropHeight > ArcadeData.Height - topMargin - bottomMargin) return;
         int idealLeft = bounds.Left + (bounds.Width - cropWidth) / 2;
         int idealTop = bounds.Top + (bounds.Height - cropHeight) / 2;
-        int left = Math.Clamp(idealLeft, 0, ArcadeData.Width - cropWidth);
+        int left = Math.Clamp(idealLeft, 0, screen.Width - cropWidth);
         int top = Math.Clamp(idealTop, topMargin, ArcadeData.Height - cropHeight - bottomMargin);
         int offset = Math.Abs(left - idealLeft) + Math.Abs(top - idealTop);
         if (offset > 12 || bounds.Left < left || bounds.Right > left + cropWidth ||
@@ -66,15 +67,17 @@ internal sealed class VictoryAlbum
         score = score * 100 + 99 - offset;
         if (score <= m_scores[area]) return;
         m_scores[area] = score;
+        if (m_frame?.Length != screen.Pixels.Length) m_frame = new int[screen.Pixels.Length];
         screen.CopyToBgra(m_frame);
         var photo = m_photos[area] ??= new int[Width * Height];
         for (int y = 0; y < Height; y++)
         for (int x = 0; x < Width; x++)
-            photo[y * Width + x] = m_frame[(top + y * cropHeight / Height) * ArcadeData.Width + left + x * cropWidth / Width];
+            photo[y * Width + x] = m_frame[(top + y * cropHeight / Height) * screen.Width + left + x * cropWidth / Width];
     }
 
     public void Draw(PixelScreenData screen, double seconds, double brightness)
     {
+        if (m_frame?.Length != screen.Pixels.Length) m_frame = new int[screen.Pixels.Length];
         screen.CopyToBgra(m_frame);
         var count = 0;
         foreach (var photo in m_photos)

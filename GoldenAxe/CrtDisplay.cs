@@ -34,17 +34,17 @@ internal sealed class CrtDisplay : Control, IDisposable
         if (width < 1 || height < 1)
             return;
 
-        var scale = Math.Min(width / (double)ArcadeData.Width, height / (double)ArcadeData.Height);
-        var w = Math.Max(1, (int)Math.Round(ArcadeData.Width * scale));
+        var scale = Math.Min(width / (double)ArcadeData.WideWidth, height / (double)ArcadeData.Height);
+        var w = Math.Max(1, (int)Math.Round(ArcadeData.WideWidth * scale));
         var h = Math.Max(1, (int)Math.Round(ArcadeData.Height * scale));
         m_picture = new Rect(((width - w) / 2) / dpi, ((height - h) / 2) / dpi, w / dpi, h / dpi);
         var filtered = m_crt && scale > 2;
-        var pixels = filtered ? new PixelSize(w, h) : new PixelSize(ArcadeData.Width, ArcadeData.Height);
+        var pixels = filtered ? new PixelSize(w, h) : new PixelSize(ArcadeData.WideWidth, ArcadeData.Height);
         if (m_bitmap?.PixelSize != pixels)
         {
             m_bitmap?.Dispose();
             m_bitmap = new WriteableBitmap(pixels, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
-            m_mask = filtered ? new CrtMask(w, h) : null;
+            m_mask = filtered ? new CrtMask(w, h, ArcadeData.WideWidth) : null;
         }
         using (var surface = m_bitmap.Lock())
         {
@@ -52,7 +52,7 @@ internal sealed class CrtDisplay : Control, IDisposable
                 m_mask.Draw(frame, surface.Address, surface.RowBytes);
             else
                 for (var y = 0; y < ArcadeData.Height; y++)
-                    Marshal.Copy(frame, y * ArcadeData.Width, surface.Address + y * surface.RowBytes, ArcadeData.Width);
+                    Marshal.Copy(frame, y * ArcadeData.WideWidth, surface.Address + y * surface.RowBytes, ArcadeData.WideWidth);
         }
         InvalidateVisual();
     }
@@ -78,7 +78,7 @@ internal sealed class CrtMask
     private readonly int[] m_line;
     private static readonly byte[] s_levels = BuildLevels();
 
-    internal CrtMask(int width, int height)
+    internal CrtMask(int width, int height, int sourceWidth = ArcadeData.Width)
     {
         m_line = new int[width];
         m_rows = new (int, int, int)[height];
@@ -90,13 +90,13 @@ internal sealed class CrtMask
         // Soften just the transition around each pixel boundary, preserving the centre.
         for (var x = 0; x < width; x++)
         {
-            var position = (x + 0.5) * ArcadeData.Width / width - 0.5;
+            var position = (x + 0.5) * sourceWidth / width - 0.5;
             var left = (int)Math.Floor(position);
             var fraction = position - left;
             var t = Math.Clamp((fraction - 0.14) / 0.72, 0, 1);
             var nearest = fraction < 0.5 ? 0 : 1;
             var weight = nearest + fade * (t * t * (3 - 2 * t) - nearest);
-            m_columns[x] = (Math.Max(0, left), Math.Min(ArcadeData.Width - 1, left + 1), (int)Math.Round(weight * 256));
+            m_columns[x] = (Math.Max(0, left), Math.Min(sourceWidth - 1, left + 1), (int)Math.Round(weight * 256));
         }
 
         var amplitude = 0.16 * fade * Math.Sin(step) / step;
@@ -104,7 +104,7 @@ internal sealed class CrtMask
         {
             var source = (int)((y + 0.5) * ArcadeData.Height / height);
             var beam = 1 - amplitude * Math.Cos((2 * y + 1) * step);
-            m_rows[y] = (source * ArcadeData.Width, Offset(beam * (1 + 0.10 * fade)), Offset(beam * (1 - 0.05 * fade)));
+            m_rows[y] = (source * sourceWidth, Offset(beam * (1 + 0.10 * fade)), Offset(beam * (1 - 0.05 * fade)));
         }
     }
 

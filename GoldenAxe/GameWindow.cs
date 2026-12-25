@@ -15,7 +15,7 @@ internal sealed class GameWindow : Window
     private const int TicksPerSecond = 60;
     private readonly Action<TimeSpan> m_draw;
     private long m_lastTick;
-    private readonly int[] m_frame = new int[ArcadeData.Width * ArcadeData.Height];
+    private readonly int[] m_frame = new int[ArcadeData.WideWidth * ArcadeData.Height];
     private readonly CrtDisplay m_image = new();
     private bool m_displayKeyHeld;
     private readonly GameBackdrop m_backdrop = new();
@@ -37,9 +37,9 @@ internal sealed class GameWindow : Window
     {
         Title = "Golden Axe";
         Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://GoldenAxe/Assets/GoldenAxe.ico")));
-        Width = 960;
+        Width = 1200;
         Height = 672;
-        MinWidth = ArcadeData.Width;
+        MinWidth = ArcadeData.WideWidth;
         MinHeight = ArcadeData.Height;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brushes.Black;

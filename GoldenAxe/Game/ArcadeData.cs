@@ -35,6 +35,8 @@ internal sealed class ArcadeData
     private readonly Dictionary<(int X, int StartY, int EndY), int> m_lowerCoverage = new();
     public const int AreaCount = 5;
     public const int Width = 320;
+    public const int WideWidth = 400;
+    public const int MaxViewWidth = 1024;
     public const int Height = 224;
     public static string AssetDirectory => Path.Combine(AppContext.BaseDirectory, "Assets", "GoldenAxe");
     public static string LocalAssetDirectory => Path.Combine(Assembly.GetEntryAssembly().GetAppSettingsPath().FullName, "GoldenAxe");
@@ -189,10 +191,29 @@ internal sealed class ArcadeData
         return cameraY;
     }
 
-    private bool CastleViewIsCovered(int x, int cameraY)
+    internal int WideCameraX(int cameraX, int cameraY, int width)
+    {
+        var extra = width - Width;
+        var first = 4089 - Stops[^1] + extra;
+        var preferred = Math.Clamp(cameraX + extra / 2, first, InitialCameraX);
+        if (m_castleCoverage == null) return preferred;
+
+        // Some castle ledges are only painted on one side of the arcade view.
+        // Shift the extra columns toward the covered side without hiding the original view.
+        bool Covered(int x) => CastleViewIsCovered(-7 - x - Background.X, cameraY, width);
+        if (Covered(preferred)) return preferred;
+        for (var shift = 1; shift <= extra / 2; shift++)
+        {
+            if (preferred - shift >= Math.Max(first, cameraX) && Covered(preferred - shift)) return preferred - shift;
+            if (preferred + shift <= Math.Min(InitialCameraX, cameraX + extra) && Covered(preferred + shift)) return preferred + shift;
+        }
+        return preferred;
+    }
+
+    private bool CastleViewIsCovered(int x, int cameraY, int width = Width)
     {
         var y = -512 - cameraY - Background.Y;
-        var right = x + Width;
+        var right = x + width;
         var bottom = y + Height;
         var stride = Background.Width * 8 + 1;
         if (x < 0 || y < 0 || right >= stride || bottom > Background.Height * 8)

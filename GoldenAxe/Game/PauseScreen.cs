@@ -23,17 +23,22 @@ internal sealed class PauseScreen
         Paused = !Paused;
         if (!Paused || m_hops > 0 && m_scene == game)
             return;
-        m_scene = null;
         m_hops = 0;
+        PositionFrog(game, onMap);
+    }
+
+    public void PositionFrog(Game game, bool onMap)
+    {
+        m_scene = null;
         if (onMap || game.Camp?.FrogPose() != null)
             return;
 
         // Try the side away from the hero first. Both hops need level, visible ground.
         var hero = game.Hero;
-        var preferred = game.ProjectView(hero.X, hero.Z, hero.Y).X < ArcadeData.Width / 2 ? -1 : 1;
+        var preferred = game.ProjectView(hero.X, hero.Z, hero.Y).X < game.ViewWidth / 2 ? -1 : 1;
         foreach (var direction in new[] { preferred, -preferred })
         {
-            var edge = 4096 - game.ViewCamera.X - 8 + (direction > 0 ? -12 : ArcadeData.Width + 12);
+            var edge = 4096 - game.DisplayX - 8 + (direction > 0 ? -12 : game.ViewWidth + 12);
             for (var z = 4096; z <= 4400; z += 4)
             {
                 var floor = game.Ground(edge + direction * 16, z);
@@ -51,22 +56,29 @@ internal sealed class PauseScreen
         }
     }
 
-    public void Draw(PixelScreenData screen, ArcadeRenderer renderer, Game game, double elapsed, Rgb ink = null)
+    public void Advance(Game game, double elapsed)
     {
         if (m_scene != game)
             m_scene = null;
         if (m_scene != null)
         {
             m_hops = Math.Clamp(m_hops + (Paused ? 1 : -1) * Math.Clamp(elapsed, 0, 0.1) * 2.5, 0, 2);
+            if (!Paused && m_hops == 0)
+                m_scene = null;
+        }
+    }
+
+    public void Draw(PixelScreenData screen, ArcadeRenderer renderer, Game game, Rgb ink = null)
+    {
+        if (m_scene == game)
+        {
             var phase = m_hops % 1;
             var perch = game.ProjectView(m_perchX, m_depth, m_ground);
-            var edge = m_direction > 0 ? -12 : ArcadeData.Width + 12;
+            var edge = m_direction > 0 ? -12 : game.ViewWidth + 12;
             var x = edge + (perch.X - edge) * m_hops / 2;
             var height = 48 * phase * (1 - phase);
             renderer.Sprite(screen, CampRound.HopFrame(Paused ? phase : 1 - phase), 0x6d,
                 x, perch.Y - height, Paused ? m_direction < 0 : m_direction > 0);
-            if (!Paused && m_hops == 0)
-                m_scene = null;
         }
         if (Paused)
             renderer.DrawPauseLabel(screen, ink);

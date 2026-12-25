@@ -29,11 +29,11 @@ internal static class EagleFeathers
 
     public static bool IsVisible(Game game) => game.AreaIndex == 3 && !game.IsCamp && game.Progress >= StartProgress;
 
-    public static (double X, double Y) Sample(int index, int tick, double cameraX)
+    public static (double X, double Y) Sample(int index, int tick, double cameraX, int width = ArcadeData.Width)
     {
         var fast = index >= SlowCount;
         var speed = ((fast ? 2.4 : 1.3) + index % 3 * 0.3) * 3;
-        const int span = ArcadeData.Width + 96;
+        var span = width + 96;
         var travel = index * 67.0 - tick * speed + cameraX * (fast ? 0.55 : 0.25);
         var x = (travel % span + span) % span - 48;
         var y = 66 + index * 37 % 120 + Math.Sin(tick * 0.045 + index * 1.7) * 8;

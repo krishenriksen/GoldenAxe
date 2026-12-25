@@ -1,6 +1,7 @@
 *
 !GoldenAxe/
 !Browser/
+!BrowserServer/
 **/bin/
 **/obj/
 Browser/data.zip

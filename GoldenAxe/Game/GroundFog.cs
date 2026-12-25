@@ -37,7 +37,7 @@ internal static class GroundFog
         var thinStrength = camp ? 29 : 36;
         for (var x = 0; x < screen.Width; x++)
         {
-            var worldX = x - game.ViewCamera.X;
+            var worldX = x - game.DisplayX;
             var slow = worldX - time * 0.18;
             var fast = worldX - time * 0.33;
             var broadY = height + 7 * Math.Sin(slow * 0.028) + 3 * Math.Sin(slow * 0.083);

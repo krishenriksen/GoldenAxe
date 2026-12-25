@@ -26,23 +26,27 @@ internal sealed class TerrainShading
     private const int ProjectedTop = -384;
     private const int ProjectedHeight = 1664;
     private const int BackEdgeReach = 12;
-    private const int Width = ArcadeData.Width;
+    internal int Width { get; }
     private const int Height = ArcadeData.Height;
     private static readonly int[] s_weights = [1, 2, 3, 4, 3, 2, 1];
 
     private readonly byte[] m_worldShade = new byte[Columns * ProjectedHeight];
     private readonly byte[] m_worldContact = new byte[Columns * ProjectedHeight];
     private readonly byte[] m_similarity = new byte[256 * 256];
-    private readonly byte[] m_projected = new byte[Width * Height];
-    private readonly byte[] m_horizontal = new byte[Width * Height];
-    private readonly byte[] m_mask = new byte[Width * Height];
+    private readonly byte[] m_projected;
+    private readonly byte[] m_horizontal;
+    private readonly byte[] m_mask;
     private (int X, int Y, int BackgroundX, int BackgroundY, byte[] Palette) m_cachedView;
     private int[] m_debugFrame;
     private int m_firstFloorColumn = Columns;
     private int m_lastFloorColumn = -1;
 
-    public TerrainShading(ArcadeData data)
+    public TerrainShading(ArcadeData data, int width = ArcadeData.Width)
     {
+        Width = width;
+        m_projected = new byte[width * Height];
+        m_horizontal = new byte[width * Height];
+        m_mask = new byte[width * Height];
         BuildTerrain(data.HeightMap);
         for (var i = 0; i < data.Palette.Length; i++)
         for (var j = 0; j < data.Palette.Length; j++)

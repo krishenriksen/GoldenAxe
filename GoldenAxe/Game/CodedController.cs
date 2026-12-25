@@ -90,7 +90,7 @@ internal sealed class CodedController(bool usePlunges = true)
             return escape;
         var item = game.Actors.Where(a => !a.IsGone && (a.Kind is ActorKind.Potion or ActorKind.CampPotion && needsMagic || a.Kind == ActorKind.Food && needsFood))
             .Where(a => game.IsCamp || a.Kind == ActorKind.Food || !game.CanAdvance
-                ? game.ProjectView(a.X, a.Z, a.Y).X is >= 12 and <= 305
+                ? game.ProjectArcadeView(a.X, a.Z, a.Y).X is >= 12 and <= 305
                 : a.X >= game.Progress && Math.Abs(a.X - hero.X) < 100)
             .OrderBy(a => a.Kind == ActorKind.Food && needsFood ? 0 : 1)
             .ThenBy(a => Math.Abs(a.X - hero.X) + Math.Abs(a.Z - hero.Z) * 3).FirstOrDefault();
@@ -98,8 +98,8 @@ internal sealed class CodedController(bool usePlunges = true)
             item = null;
         if (item == null && !hasCloseThreat && ApproachLooseMount(game, hero) is { } mountInput)
             return mountInput;
-        var heroScreenX = game.ProjectView(hero.X, hero.Z, hero.Y).X;
-        var targetScreenX = target == null ? 160 : game.ProjectView(target.X, target.Z, target.Y).X;
+        var heroScreenX = game.ProjectArcadeView(hero.X, hero.Z, hero.Y).X;
+        var targetScreenX = target == null ? 160 : game.ProjectArcadeView(target.X, target.Z, target.Y).X;
         var waitingForTarget = m_edgeWait.Hero == hero && m_edgeWait.Target == target;
         if (!game.IsCamp && game.Hero.Health > 12 && hero.IsFree && item == null && target != null && target.IsFree &&
             (target.IsEnemy || target.Rider?.IsEnemy == true) && Math.Abs(target.Y - hero.Y) <= 24 &&
@@ -108,7 +108,7 @@ internal sealed class CodedController(bool usePlunges = true)
             (targetScreenX < 16 && heroScreenX < 32 || targetScreenX > 304 && heroScreenX > 288 ||
              waitingForTarget && targetScreenX is < 16 or > 304) &&
             !game.Actors.Any(a => a.IsEnemy && a.Health > 0 &&
-                game.ProjectView(a.X, a.Z, a.Y).X is >= 48 and <= 272))
+                game.ProjectArcadeView(a.X, a.Z, a.Y).X is >= 48 and <= 272))
         {
             if (!waitingForTarget)
                 m_edgeWait = (hero, target, game.TickCount);
@@ -138,9 +138,9 @@ internal sealed class CodedController(bool usePlunges = true)
             return crossing;
         if (target != null && item == null && Math.Abs(target.Y - hero.Y) > 24)
             return TerrainNavigator.Towards(game, hero, tx, tz);
-        var targetInShot = target != null && game.ProjectView(target.X, target.Z, target.Y).X is >= 24 and <= 296;
+        var targetInShot = target != null && game.ProjectArcadeView(target.X, target.Z, target.Y).X is >= 24 and <= 296;
         // A charge travels beyond its target: leave room to finish inside the shot.
-        var chargeEnd = game.ProjectView(hero.X + Math.Sign(dx) * (Game.HeroBargeDistance + 4), hero.Z, hero.Y).X;
+        var chargeEnd = game.ProjectArcadeView(hero.X + Math.Sign(dx) * (Game.HeroBargeDistance + 4), hero.Z, hero.Y).X;
         if (item == null && targetInShot && hero == game.Hero && Math.Abs(hero.Vx) >= 3 && Math.Abs(dx) < 62 && Math.Abs(dz) < 5 &&
             chargeEnd is >= 0 and <= 320)
             return new GameInput(Math.Sign(dx), Attack: true, Run: true);
@@ -187,7 +187,7 @@ internal sealed class CodedController(bool usePlunges = true)
         // gap crossing above and an already committed barge keep their explicit running inputs.
         var run = hero == game.Hero && item == null && target != null && target.Id % 2 == 0 &&
             Math.Abs(dx) is > 90 and < 160 && Math.Abs(dz) < 5 &&
-            game.ProjectView(target.X, target.Z, target.Y).X is >= 24 and <= 296 &&
+            game.ProjectArcadeView(target.X, target.Z, target.Y).X is >= 24 and <= 296 &&
             Math.Abs(game.Ground(hero.X + x * 32, hero.Z) - hero.Y) < 8;
         return new GameInput(x, z, Run: run);
     }
@@ -276,7 +276,7 @@ internal sealed class CodedController(bool usePlunges = true)
     {
         var z = hero.Z + direction * distance;
         var ground = game.Ground(hero.X, z);
-        return Math.Abs(ground - hero.Y) <= 8 && game.ProjectView(hero.X, z, ground).Y is >= 16 and <= 208;
+        return Math.Abs(ground - hero.Y) <= 8 && game.ProjectArcadeView(hero.X, z, ground).Y is >= 16 and <= 208;
     }
 
     private static GameInput? BridgeCrossing(Game game, Fighter hero, double targetX)
@@ -374,7 +374,7 @@ internal sealed class CodedController(bool usePlunges = true)
 
         var enemies = game.Actors.Where(a => a.IsEnemy && a.Health > 0).ToArray();
         var targets = enemies.Where(a => game.CanHitWithMagic(a) &&
-            game.ProjectView(a.X, a.Z, a.Y).X is >= 16 and <= 304).ToArray();
+            game.ProjectArcadeView(a.X, a.Z, a.Y).X is >= 16 and <= 304).ToArray();
         if (targets.Length == 0)
         {
             m_magicWaitTick = null;
@@ -437,7 +437,7 @@ internal sealed class CodedController(bool usePlunges = true)
                 var z = hero.Z + Math.Sign(distance) * step;
                 var ground = game.Ground(hero.X, z);
                 if (Math.Abs(ground - hero.Y) > 8 ||
-                    game.ProjectView(hero.X, z, ground).Y is < 16 or > 208)
+                    game.ProjectArcadeView(hero.X, z, ground).Y is < 16 or > 208)
                     return false;
             }
             return true;
