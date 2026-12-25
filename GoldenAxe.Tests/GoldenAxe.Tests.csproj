@@ -14,7 +14,11 @@
     </PackageReference>
   </ItemGroup>
 
+  <Import Project="../GoldenAxe/GameSources.props" />
   <ItemGroup>
-    <ProjectReference Include="..\GoldenAxe\GoldenAxe.csproj" />
+    <!-- Tests read source images directly. The browser uses the packed RGBA data. -->
+    <PackageReference Include="SkiaSharp" Version="2.88.9" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="2.88.9" />
+    <None Include="../GoldenAxe/Assets/GoldenAxe/**/*" Link="Assets/GoldenAxe/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

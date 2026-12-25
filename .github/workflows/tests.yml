@@ -1,15 +1,16 @@
-name: Gameplay tests
+name: Browser build and gameplay tests
 on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  test:
-    runs-on: windows-2022
+  browser:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - run: dotnet test GoldenAxe.sln -c Release
+      - name: Run gameplay tests
+        run: dotnet test GoldenAxe.Tests -c Release
+      - name: Build WebAssembly client and co-op server
+        run: docker compose build

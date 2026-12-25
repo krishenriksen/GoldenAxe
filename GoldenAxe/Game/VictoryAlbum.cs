@@ -9,6 +9,7 @@ internal sealed class VictoryAlbum
     private readonly int[][] m_photos = new int[ArcadeData.AreaCount][];
     private readonly int[] m_scores = new int[ArcadeData.AreaCount];
     private int[] m_frame;
+    private PixelScreenData m_capture;
     private readonly (int X, int Y, double Angle)[] m_places = new (int, int, double)[ArcadeData.AreaCount];
 
     public VictoryAlbum(Random random = null)
@@ -67,6 +68,17 @@ internal sealed class VictoryAlbum
         score = score * 100 + 99 - offset;
         if (score <= m_scores[area]) return;
         m_scores[area] = score;
+        // The browser composites its HD actors and landscape after this point.
+        // Capture a complete arcade frame for the album only when a photo wins.
+        if (renderer.BrowserPresentation)
+        {
+            if (m_capture?.Width != screen.Width || m_capture.Palette.Length != screen.Palette.Length)
+                m_capture = new PixelScreenData(screen.Width, screen.Height, screen.Palette);
+            else
+                m_capture.SetPalette(screen.Palette);
+            renderer.DrawPhoto(m_capture, game);
+            screen = m_capture;
+        }
         if (m_frame?.Length != screen.Pixels.Length) m_frame = new int[screen.Pixels.Length];
         screen.CopyToBgra(m_frame);
         var photo = m_photos[area] ??= new int[Width * Height];
@@ -101,7 +113,10 @@ internal sealed class VictoryAlbum
                 if (u < 0 || v < 0 || u >= 102 || v >= 89) continue;
                 if (u >= 100 || v >= 86)
                 {
-                    m_frame[index] = ArcadeMapRecording.FadePixel(m_frame[index], 182);
+                    // A translucent cast shadow lets the HD parchment show through.
+                    var alpha = (int)((uint)m_frame[index] >> 24);
+                    m_frame[index] = alpha < 255 ? (74 + alpha * 182 / 256) << 24 :
+                        ArcadeMapRecording.FadePixel(m_frame[index], 182);
                     continue;
                 }
                 int grain = (u * 73 ^ v * 127 ^ u * v * 13 ^ count * 23) % 11;

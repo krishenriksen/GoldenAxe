@@ -4,7 +4,6 @@
 
 using System;
 using System.Linq;
-using DTC.Core;
 
 namespace GoldenAxe;
 
@@ -104,9 +103,13 @@ internal sealed class HeroSelection
         return m_fadeTicks == FadeTicks;
     }
 
-    internal void Draw(PixelScreenData screen, Rgb[] palette)
+    internal bool Demo => m_demo;
+
+    internal readonly record struct Figure(int Hero, double X, double Feet, double Scale, byte Opacity);
+
+    // Share the carousel projection and draw order with both HD presenters.
+    internal void Project(Span<Figure> result)
     {
-        m_skull.Draw(screen, palette, Brightness);
         Span<(double Depth, int Hero, double X)> figures = stackalloc (double, int, double)[3];
         for (int i = 0; i < figures.Length; i++)
         {
@@ -115,16 +118,25 @@ internal sealed class HeroSelection
             figures[i] = (Math.Cos(angle), i, (i == 0 ? 80 : 85) + 31 * Math.Sin(angle));
         }
         figures.Sort();
-        foreach (var (depth, hero, x) in figures)
+        for (int i = 0; i < figures.Length; i++)
+        {
+            var (depth, hero, x) = figures[i];
+            var opacity = (byte)Math.Round(255 * (1 - 0.55 * (1 - depth) / 2));
+            result[i] = new Figure(hero, x, 175 + 19 * depth, 0.81 + 0.19 * depth, opacity);
+        }
+    }
+
+    internal void Draw(PixelScreenData screen, Rgb[] palette)
+    {
+        m_skull.Draw(screen, palette, Brightness);
+        Span<Figure> figures = stackalloc Figure[3];
+        Project(figures);
+        foreach (var (hero, x, feet, scale, opacity) in figures)
         {
             var frame = m_data.Frames[450 + hero];
-            double scale = 0.81 + 0.19 * depth;
             int width = (int)Math.Round(frame.Width * scale), height = (int)Math.Round(frame.Height * scale);
             int left = (int)Math.Round(x - (frame.Ox + frame.Width) * scale);
-            int top = (int)Math.Round(175 + 19 * depth + frame.Oy * scale);
-            // Fully opaque at the front of the orbit, 45% opaque at the back.
-            double distance = (1 - depth) / 2;
-            byte opacity = (byte)Math.Round(255 * (1 - 0.55 * distance));
+            int top = (int)Math.Round(feet + frame.Oy * scale);
             screen.BeginTranslucentSprite(opacity);
             for (int row = 0; row < height; row++)
             {

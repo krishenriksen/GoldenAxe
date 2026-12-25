@@ -1,4 +1,4 @@
-"""Prepare the desktop game's data for the browser without native runtime codecs."""
+"""Pack the game data for WebAssembly without native runtime codecs."""
 from pathlib import Path
 import shutil
 import struct
@@ -15,6 +15,7 @@ DECODE = """process.stdout.write(require('zlib').brotliDecompressSync(
 
 for name in ("NOTICE.txt", "title.png"):
     shutil.copy(ASSETS / name, WEB)
+shutil.copytree(ASSETS / "Art", WEB / "art", dirs_exist_ok=True)
 shutil.copytree(ASSETS / "audio", WEB / "audio", dirs_exist_ok=True)
 
 with zipfile.ZipFile(HERE / "data.zip", "w", zipfile.ZIP_DEFLATED) as bundle:

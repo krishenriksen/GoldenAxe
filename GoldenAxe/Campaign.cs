@@ -11,8 +11,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Avalonia.Input;
-using DTC.Core;
 
 namespace GoldenAxe;
 
@@ -26,12 +24,11 @@ internal sealed class Campaign : IDisposable
     private readonly ArcadeData[] m_areas = new ArcadeData[ArcadeData.AreaCount];
     private ArcadeData m_data;
     private Game m_game;
-    private ArcadeAudio m_audio;
+    private readonly ICampaignAudio m_audio;
     private ArcadeRenderer m_renderer;
     private CodedController m_controller;
     private readonly KeyboardController m_keyboard = new();
     private readonly HashSet<Key> m_pressedKeys = [];
-    private readonly HashSet<Key> m_gamepadKeys = [];
     private readonly PixelScreenData m_arcade;
     private PixelScreenData m_wide;
     private readonly int[] m_card = new int[ArcadeData.Width * ArcadeData.Height];
@@ -51,7 +48,7 @@ internal sealed class Campaign : IDisposable
     private double m_mapSeconds;
     private VictoryAlbum m_album;
     private double m_albumFadeAt = double.PositiveInfinity;
-    private bool ShowingAlbum => m_map != null && m_game.RescuingCaptives;
+    private bool ShowingAlbum => m_map != null && m_map is not RiftMap && m_game.RescuingCaptives;
     private double AlbumBrightness => Math.Clamp(1 - (m_mapSeconds - m_albumFadeAt) / 0.8, 0, 1);
     private PauseScreen m_pause = new();
     private readonly SaveGameStore m_saveGame;
@@ -71,19 +68,16 @@ internal sealed class Campaign : IDisposable
     private bool IsInteractive => m_controller == null;
     private bool CanSave => m_onlineControllers == null && IsInteractive && CanPause && m_map == null && !m_game.Complete && !m_game.GameOver;
 
-    public void SetKey(Key key, bool down) => SetKey(key, down, m_pressedKeys, m_gamepadKeys);
-
-    public void SetGamepadKey(Key key, bool down) => SetKey(key, down, m_gamepadKeys, m_pressedKeys);
-
-    private void SetKey(Key key, bool down, HashSet<Key> source, HashSet<Key> other)
+    // The browser combines keyboard, touch and gamepad presses before sending them.
+    public void SetKey(Key key, bool down)
     {
         if (!down)
         {
-            if (source.Remove(key) && !other.Contains(key))
+            if (m_pressedKeys.Remove(key))
                 m_keyboard.SetKey(key, false);
             return;
         }
-        if (!source.Add(key) || other.Contains(key))
+        if (!m_pressedKeys.Add(key))
             return;
         // These must come first: any other key starts the title, leaves the demo or fades the album.
         if (key == Key.F5)
@@ -117,7 +111,6 @@ internal sealed class Campaign : IDisposable
     public void ClearInput()
     {
         m_pressedKeys.Clear();
-        m_gamepadKeys.Clear();
         m_keyboard.Clear();
     }
 
@@ -129,8 +122,9 @@ internal sealed class Campaign : IDisposable
         m_map?.Dispose();
     }
 
-    public Campaign(bool sound, SaveGameStore saveGame = null)
+    public Campaign(SaveGameStore saveGame = null, ICampaignAudio audio = null)
     {
+        m_audio = audio;
         m_saveGame = saveGame ?? new SaveGameStore(SaveGameStore.DefaultFile);
         LoadArea(0);
         m_pixels = m_arcade = new PixelScreenData(ArcadeData.Width, ArcadeData.Height, m_data.Palette);
@@ -141,7 +135,6 @@ internal sealed class Campaign : IDisposable
         m_animatedTitle = m_title == null ? AnimatedTitle.Load(m_data) : null;
         if (m_title == null && m_animatedTitle == null)
             m_title = ArcadeTitleCard.Load("title.png", m_data.Palette.Length);
-        m_audio = sound ? ArcadeAudio.TryOpen() : null;
         StartCycle();
     }
 
@@ -151,6 +144,38 @@ internal sealed class Campaign : IDisposable
     private static readonly Key[] s_buttons =
         [Key.Left, Key.Right, Key.Up, Key.Down, Key.S, Key.LeftShift, Key.D, Key.A, Key.P];
     internal bool OnlineFinished { get; private set; }
+
+    internal enum Card { None, Intro, Title, Select, Map, Rift }
+
+    internal RiftMap Crossing => m_map as RiftMap;
+
+    internal ArcadeParchment Parchment => m_map as ArcadeParchment;
+    internal int MapIndex => m_data.AreaIndex;
+
+    internal HeroSelection Selection => m_selection;
+    internal int TitleTick => (int)(m_titleSeconds.GetValueOrDefault() * 60);
+    private double IntroBrightness => Math.Min(1, Math.Min(IntroDurationTicks - m_introTicks, m_introTicks) / (double)IntroFadeTicks);
+
+    // Return the HD layer opacity separately so the arcade animation can play underneath.
+    internal (Card Art, double Opacity) Artwork
+    {
+        get
+        {
+            if (Crossing is { } crossing) return (Card.Rift, Math.Clamp(Math.Min(crossing.Time, RiftMap.Duration - crossing.Time) * 2, 0, 1));
+            if (Parchment is { } map) return (Card.Map, map.Opacity * (ShowingAlbum ? AlbumBrightness : 1));
+            if (m_introTicks > 0) return (Card.Intro, IntroBrightness);
+            if (m_selection != null) return (Card.Select, m_selection.Brightness);
+            if (m_titleSeconds.HasValue && m_animatedTitle != null)
+                return (Card.Title, AnimatedTitle.ArtworkOpacity(TitleTick));
+            return (Card.None, 0);
+        }
+    }
+
+    internal PaintedStage Painting => m_pixels?.Painting;
+    internal Game DisplayGame => m_pixels == m_wide ? m_game : null;
+    internal DisplaySurf Surf => m_renderer.Surf;
+    internal IReadOnlyList<DisplayPose> Poses => m_renderer.Poses;
+    internal byte[] PoseDepth => m_pixels.PoseDepth;
 
     internal void StartOnline(int hero, int partner, int difficulty, int seed, int third = -1)
     {
@@ -232,10 +257,12 @@ internal sealed class Campaign : IDisposable
             {
                 m_pixels = m_arcade;
                 m_map.Draw(m_pixels, null, double.PositiveInfinity);
+                var page = Crossing?.Page;
                 m_map.Dispose();
                 m_map = null;
                 m_keyboard.Clear();
-                FinishMap();
+                if (page.HasValue) FinishCrossing(page.Value);
+                else FinishMap();
                 return;
             }
         }
@@ -274,14 +301,14 @@ internal sealed class Campaign : IDisposable
                 {
                     StartCycle();
                 }
-                else if (!m_game.IsCamp && m_game.AreaIndex + 1 < m_areas.Length)
+                else if (!m_game.IsCamp && m_data.HasCamp)
                 {
                     m_game.StartCamp();
                     m_fadePalettes = null;
                 }
                 else
                 {
-                    m_map = IArcadeMap.Load(m_data);
+                    m_map = m_data.IsRift ? new RiftMap(RiftCampaign.PageAfter(m_data.AreaIndex)) : IArcadeMap.Load(m_data);
                     if (m_map == null)
                         FinishMap();
                     else
@@ -339,15 +366,21 @@ internal sealed class Campaign : IDisposable
         if (m_map != null)
         {
             pixels.OutputColorCurve = null;
-            m_map.Draw(pixels, null, ShowingAlbum ? Math.Min(6, m_mapSeconds) : m_mapSeconds);
-            if (ShowingAlbum) m_album.Draw(pixels, m_mapSeconds, AlbumBrightness);
+            var elapsed = ShowingAlbum ? Math.Min(6, m_mapSeconds) : m_mapSeconds;
+            if (Parchment is { } map)
+            {
+                // Only photos and the pause overlay go on the browser's action layer.
+                map.SetTime(elapsed);
+                pixels.ClearBgraFrame();
+            }
+            else m_map.Draw(pixels, null, elapsed);
+            if (ShowingAlbum) m_album.Draw(pixels, m_mapSeconds, Parchment == null ? AlbumBrightness : 1);
             return;
         }
 
         if (m_introTicks > 0)
         {
-            var introFade = Math.Min(IntroDurationTicks - m_introTicks, m_introTicks);
-            m_intro.Draw(pixels, m_intro.Palette, Math.Min(1.0, introFade / (double)IntroFadeTicks));
+            m_intro.Draw(pixels, m_intro.Palette, IntroBrightness);
             return;
         }
 
@@ -372,18 +405,41 @@ internal sealed class Campaign : IDisposable
 
         pixels.SetPalette(GetFadePalette(fade));
         m_renderer.Draw(pixels, m_game, effectOpacity: (byte)(255 * fade / 30));
-        if (fade == 30) m_album.Consider(m_game, pixels, m_renderer);
+        if (fade == 30 && !m_data.IsRift) m_album.Consider(m_game, pixels, m_renderer);
     }
 
     private void FinishMap()
     {
         if (m_game.AreaIndex + 1 == m_areas.Length)
         {
+            if (IsInteractive)
+            {
+                m_map = new RiftMap(0);
+                m_mapSeconds = m_accumulator = 0;
+            }
+            else StartCycle();
+            return;
+        }
+        LoadArea(m_game.AreaIndex + 1);
+        BeginArea(m_game.ContinueIn(m_data));
+    }
+
+    private void FinishCrossing(int page)
+    {
+        if (page == NorthCampaign.FirstPage - 1)
+        {
+            // Keep the island's closing story before opening the northern chart.
+            m_map = new RiftMap(NorthCampaign.FirstPage);
+            m_mapSeconds = m_accumulator = 0;
+            return;
+        }
+        if (page == NorthCampaign.LastPage)
+        {
             StartCycle();
             return;
         }
-
-        LoadArea(m_game.AreaIndex + 1);
+        LoadArea(page < NorthCampaign.FirstPage ? RiftCampaign.Strand + page :
+            NorthCampaign.Bay + 2 * (page - NorthCampaign.FirstPage));
         BeginArea(m_game.ContinueIn(m_data));
     }
 
@@ -457,8 +513,9 @@ internal sealed class Campaign : IDisposable
 
     private void LoadArea(int area)
     {
-        m_data = m_areas[area] ??= new ArcadeData(ArcadeData.AssetDirectory, area);
-        m_renderer = new ArcadeRenderer(m_data);
+        m_data = RiftCampaign.Includes(area) ? m_areas[0].RiftArea(area) :
+            m_areas[area] ??= new ArcadeData(ArcadeData.AssetDirectory, area);
+        m_renderer = new ArcadeRenderer(m_data) { BrowserPresentation = true };
         m_fadePalettes = null;
     }
 

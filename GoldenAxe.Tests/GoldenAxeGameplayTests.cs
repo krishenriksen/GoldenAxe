@@ -12,7 +12,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.IO;
 using SkiaSharp;
-using DTC.Core;
 using NUnit.Framework;
 
 namespace GoldenAxe.Tests;
@@ -2094,6 +2093,13 @@ public class GoldenAxeGameplayTests
         inactive.Actors.Clear();
         var baseline = Draw(inactive, -873);
         var crest = Draw(game, -873);
+        var browser = new ArcadeRenderer(data) { BrowserPresentation = true };
+        browser.Draw(screen, game);
+        Assert.That(browser.Surf.Age, Is.EqualTo(384));
+        Assert.That(browser.Surf.Top, Is.EqualTo(176));
+        Assert.That(browser.Surf.Opacity, Is.EqualTo(255));
+        browser.Draw(screen, inactive);
+        Assert.That(browser.Surf, Is.EqualTo(default(DisplaySurf)));
         var crestRow = (176 - 160) * ArcadeData.Width;
         Assert.That(crest.Take(crestRow), Is.EqualTo(baseline.Take(crestRow)));
         Assert.That(crest.Skip(crestRow), Is.Not.EqualTo(baseline.Skip(crestRow)));

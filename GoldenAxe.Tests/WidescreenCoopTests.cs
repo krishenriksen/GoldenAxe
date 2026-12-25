@@ -137,8 +137,8 @@ public class WidescreenCoopTests
     [TestCase(3)]
     public void NetworkReplayMatchesAcrossWidthsAndRenderingRates(int size)
     {
-        using var a = new Campaign(false);
-        using var b = new Campaign(false);
+        using var a = new Campaign();
+        using var b = new Campaign();
         a.StartOnline(0, 2, 1, 123, size == 3 ? 1 : -1);
         b.StartOnline(0, 2, 1, 123, size == 3 ? 1 : -1);
         b.ResizeView(532);

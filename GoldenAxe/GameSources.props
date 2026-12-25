@@ -1,0 +1,8 @@
+<Project>
+  <!-- Compile the same simulation in WebAssembly and in the headless test runner. -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Game/*.cs" Link="Game/%(Filename)%(Extension)" />
+    <Compile Include="$(MSBuildThisFileDirectory)*.cs" Link="%(Filename)%(Extension)" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+</Project>

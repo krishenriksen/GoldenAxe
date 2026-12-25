@@ -7,7 +7,7 @@ internal sealed record AreaCheckpoint(int Area, int Hero, int Health, int Lives,
 {
     // Zero health is possible: the hero can clear an area while dying.
     public bool IsValid =>
-        Area is >= 0 and < ArcadeData.AreaCount &&
+        (Area is >= 0 and < ArcadeData.AreaCount || RiftCampaign.Includes(Area)) &&
         Hero >= 0 && Hero < HeroDefinition.All.Length &&
         Difficulty is >= Difficulty.Easy and <= Difficulty.Hard &&
         Health >= 0 && Health <= (Difficulty == Difficulty.Easy ? 4 : Game.HealthSlots) * Game.HealthPerSlot &&

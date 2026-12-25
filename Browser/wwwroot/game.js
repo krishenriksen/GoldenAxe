@@ -1,19 +1,31 @@
+import {ready,present} from './presentation.js';
 const $=s=>document.querySelector(s), play=$('#play'), screenBox=$('#screen');
-const ctx=$('canvas').getContext('2d',{alpha:false});
-let frame,rgba,resizeTimer;
+const ctx=$('#action').getContext('2d');
+let viewWidth,viewDensity,resizeTimer;
 function fitView(){
   const {canvas}=ctx;
   const touch=$('#touch');
-  const controls=$('nav').offsetHeight+$('footer').offsetHeight+
+  const controls=$('#actions').offsetHeight+$('nav').offsetHeight+$('footer').offsetHeight+
     (getComputedStyle(touch).position==='fixed'?0:touch.offsetHeight);
   const height=Math.max(1,window.innerHeight-controls-1);
   // Keep the 224-pixel vertical scale. Wider windows reveal more scenery.
-  const width=game.Resize(2*Math.ceil(window.innerWidth*canvas.height/height/2));
-  if(frame?.width===width)return;
-  canvas.width=width;
-  screenBox.style.aspectRatio=width+'/'+canvas.height;
-  frame=ctx.createImageData(width,canvas.height);
-  rgba=new Uint32Array(frame.data.buffer);
+  viewWidth=game.Resize(2*Math.ceil(window.innerWidth*224/height/2));
+  if(canvas.width!==viewWidth*2)canvas.width=viewWidth*2;
+  viewDensity=window.devicePixelRatio || 1;
+  const scale=Math.min(5,Math.max(2,Math.ceil(window.innerWidth*viewDensity/viewWidth)));
+  const background=$('#landscape');
+  if(background.width!==viewWidth*scale || background.height!==224*scale){
+    background.width=viewWidth*scale;
+    background.height=224*scale;
+  }
+  screenBox.style.aspectRatio=viewWidth+'/224';
+  // Avoid a second resampling pass at fractional zoom and Retina resolutions.
+  // Limit the full-screen transparent layer to approximately one 4K frame.
+  const detail=$('#detail'), box=screenBox.getBoundingClientRect();
+  const density=Math.min(viewDensity,Math.sqrt(8388608/(box.width*box.height)));
+  const w=Math.round(box.width*density),h=Math.round(box.height*density);
+  if(detail.width!==w)detail.width=w;
+  if(detail.height!==h)detail.height=h;
 }
 function scheduleFit(){
   clearTimeout(resizeTimer);
@@ -217,6 +229,8 @@ function draw(now){
   if(!running)return;
   try{
     if(!last||now-last>=15){
+      // Moving between displays may change pixel density without a resize.
+      if(viewDensity!==(window.devicePixelRatio || 1))fitView();
       poll();
       let ptr;
       if(online){
@@ -226,11 +240,8 @@ function draw(now){
         if(!running)return;
       }else ptr=game.Tick(last?(now-last)/1000:1/60);
       last=now;
-      const src=new Uint32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,rgba.length);
-      for(let i=0;i<src.length;i++){
-        const c=src[i];rgba[i]=0xff000000|(c&0xff00)|((c&255)<<16)|((c>>>16)&255);
-      }
-      ctx.putImageData(frame,0,0);
+      const src=new Uint32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,viewWidth*224);
+      present(ctx,game,runtime,src,viewWidth);
     }
     requestAnimationFrame(draw);
   }catch(e){fail(e)}
@@ -243,14 +254,17 @@ async function init(){
   play.textContent='Preparing arcade…';
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
   game.Start(read('save'),read('hero'));
+  await ready;
   fitView();
   addEventListener('resize',scheduleFit);
   const observer=new ResizeObserver(scheduleFit);
-  for(const element of document.querySelectorAll('nav,footer,#touch'))observer.observe(element);
+  for(const element of document.querySelectorAll('nav,footer,#touch,#actions'))observer.observe(element);
   play.disabled=false;play.textContent='Play solo';$('#coop').hidden=false;
   play.onclick=()=>{
     try{unlock()}catch(e){console.warn(e)}
     $('#cover').hidden=true;running=true;
+    $('#leave').textContent='Menu';$('#leave').hidden=false;
+    fitView();
     requestAnimationFrame(draw);
   };
   if(read('save')){

@@ -12,9 +12,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Reflection;
-using DTC.Core;
-using DTC.Core.Extensions;
 using Newtonsoft.Json.Linq;
 using SkiaSharp;
 
@@ -25,7 +22,7 @@ namespace GoldenAxe;
 /// Coordinates, frame offsets and animation addresses retain the ROM's units.
 /// </summary>
 /// <remarks>
-/// Private assets are loaded once per screensaver instance and never downloaded at runtime.
+/// The client unpacks the bundled game data once at startup.
 /// </remarks>
 internal sealed class ArcadeData
 {
@@ -39,7 +36,7 @@ internal sealed class ArcadeData
     public const int MaxViewWidth = 1024;
     public const int Height = 224;
     public static string AssetDirectory => Path.Combine(AppContext.BaseDirectory, "Assets", "GoldenAxe");
-    public static string LocalAssetDirectory => Path.Combine(Assembly.GetEntryAssembly().GetAppSettingsPath().FullName, "GoldenAxe");
+    public static string LocalAssetDirectory => "/preferences/GoldenAxe";
     public static readonly string[] RequiredFiles = ["sprites.json", "sprites-0.png", "tiles.png", "level1.json", "level2.json", "level3.json", "level4.json", "level5.json", "magic.json"];
     public static bool IsAvailable => RequiredFiles.All(f => f.EndsWith(".json", StringComparison.Ordinal)
         ? ArcadeJson.Exists(Path.Combine(AssetDirectory, f))
@@ -63,17 +60,35 @@ internal sealed class ArcadeData
     public TileLayer Background { get; }
     public TileLayer Sky { get; }
     public int[] SkyScrollX { get; }
-    public byte[] HeightMap { get; }
-    public SpawnDefinition[] Spawns { get; }
-    public SpawnDefinition[] CampSpawns { get; }
-    public int[] Stops { get; }
+    public byte[] HeightMap { get; private set; }
+    public SpawnDefinition[] Spawns { get; private set; }
+    public SpawnDefinition[] CampSpawns { get; private set; }
+    public int[] Stops { get; private set; }
     public double[][] Parallax { get; }
-    public int InitialCameraX { get; }
-    public int CameraY { get; }
-    public int AreaIndex { get; }
-    public int StageNumber => AreaIndex * 2 + 1;
-    public string DayPalette => StageNumber.ToString(CultureInfo.InvariantCulture);
-    public string BossPalette => (100 + StageNumber).ToString(CultureInfo.InvariantCulture);
+    public int InitialCameraX { get; private set; }
+    public int CameraY { get; private set; }
+    public int AreaIndex { get; private set; }
+    internal bool IsRift => RiftCampaign.Includes(AreaIndex);
+    // The new stages share the first area's animation tables and palette.
+    // Replace the world geometry and encounters without mutating that area.
+    internal ArcadeData RiftArea(int area)
+    {
+        if (AreaIndex != 0) throw new InvalidOperationException();
+        var copy = (ArcadeData)MemberwiseClone();
+        copy.AreaIndex = area;
+        copy.InitialCameraX = -7;
+        copy.CameraY = RiftCampaign.CameraY;
+        copy.Stops = RiftCampaign.Stops(area);
+        copy.Spawns = RiftCampaign.Waves(area, copy.Stops);
+        copy.HeightMap = RiftCampaign.Floor(area);
+        copy.CampSpawns = NorthCampaign.Camp(area, copy.Stops[^1]);
+        return copy;
+    }
+
+    internal bool HasCamp => AreaIndex < AreaCount - 1 || NorthCampaign.HasCamp(AreaIndex);
+    public int StageNumber => IsRift ? AreaIndex : AreaIndex * 2 + 1;
+    public string DayPalette => IsRift ? "1" : StageNumber.ToString(CultureInfo.InvariantCulture);
+    public string BossPalette => IsRift ? "101" : (100 + StageNumber).ToString(CultureInfo.InvariantCulture);
     public int? ForestPaletteTrigger => m_forestPaletteSteps.Length == 0 ? null : m_forestPaletteSteps[0].Progress;
 
     public (byte[] Pens, byte[] Previous, byte Opacity) DayTilePalette(int elapsedTicks)
@@ -140,6 +155,7 @@ internal sealed class ArcadeData
 
     public (int Low, int High) CameraRange(double cameraX, bool extendLower = true)
     {
+        if (IsRift) return (CameraY, CameraY);
         var column = (int)Math.Floor(cameraX / 8);
         var sampled = CameraPath.OrderBy(p => Math.Abs(p.Key - column)).First().Value;
         if (!extendLower)

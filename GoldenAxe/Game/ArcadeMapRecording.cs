@@ -6,8 +6,6 @@ using System;
 using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
-using DTC.Core;
-using DTC.Core.Extensions;
 
 namespace GoldenAxe;
 
@@ -74,7 +72,7 @@ internal sealed class ArcadeMapRecording : IArcadeMap
 
     private static ArcadeMapRecording Open(byte[] data)
     {
-        // Play from memory so stopping the screensaver never leaves the source file open.
+        // Play from memory so the source file can close before playback begins.
         Stream stream = null;
         try
         {
@@ -94,7 +92,12 @@ internal sealed class ArcadeMapRecording : IArcadeMap
                 return null;
 
             if (!legacy)
+            {
+                // Brotli recordings cannot be decoded in WebAssembly. Let
+                // IArcadeMap fall back to the bundled parchment instead.
+                if (OperatingSystem.IsBrowser()) return null;
                 stream = new BrotliStream(stream, CompressionMode.Decompress);
+            }
             var recording = new ArcadeMapRecording(new BinaryReader(stream), legacy, hasScanlineBounds);
 
             stream = null;

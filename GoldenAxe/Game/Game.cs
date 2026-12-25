@@ -62,6 +62,8 @@ internal sealed class Game
 
     private readonly ArcadeData m_data;
     private readonly Random m_random;
+    private readonly List<BloodSplash> m_blood = [];
+    internal IReadOnlyList<BloodSplash> Blood => m_blood;
     private readonly List<HitFragment> m_hitFragments = [];
     internal IReadOnlyList<HitFragment> HitFragments => m_hitFragments;
     private readonly List<DustPuff> m_landingDust = [];
@@ -194,7 +196,7 @@ internal sealed class Game
             if (ViewWidth == ArcadeData.Width) return ViewCamera.X;
             int x = (int)ViewCamera.X, y = (int)ViewCamera.Y;
             if (m_wideView.X != x || m_wideView.Y != y || m_wideView.Width != ViewWidth)
-                m_wideView = (x, y, ViewWidth, m_data.WideCameraX(x, y, ViewWidth));
+                m_wideView = (x, y, ViewWidth, CameraForWidth(ViewWidth));
             return m_wideView.DisplayX;
         }
     }
@@ -282,6 +284,20 @@ internal sealed class Game
 
     public Game ContinueIn(ArcadeData nextArea)
     {
+        if (nextArea.IsRift)
+        {
+            var party = Players.Select(p => Array.IndexOf(HeroDefinition.All, p.Character)).ToArray();
+            var onward = new Game(nextArea, party[0], m_random, difficulty: Difficulty, partners: party[1..]) { ViewWidth = ViewWidth };
+            bool landing = nextArea.AreaIndex is RiftCampaign.Strand or NorthCampaign.Bay;
+            if (!landing) onward.Lives = Lives;
+            foreach (var player in onward.Players)
+            {
+                var old = Players[player.PlayerIndex];
+                if (!landing) player.Health = Math.Min(HeroHealthLimit, old.Health + HealthPerSlot);
+                player.Potions = Math.Min(player.Character.PotionCapacity, old.Potions + (landing ? 2 : 1));
+            }
+            return onward;
+        }
         if (Players.Length == 1) return StartFrom(CreateCheckpoint(), nextArea, m_random);
         var partners = Players.Skip(1).Select(player => Array.IndexOf(HeroDefinition.All, player.Character)).ToArray();
         var next = new Game(nextArea, Array.IndexOf(HeroDefinition.All, Character), m_random,
@@ -312,9 +328,10 @@ internal sealed class Game
 
     public void StartCamp()
     {
-        if (!Complete || IsCamp || AreaIndex == ArcadeData.AreaCount - 1)
+        if (!Complete || IsCamp || !m_data.HasCamp)
             return;
         CameraX = 4096 - 7 - m_data.Stops[^1];
+        m_wideView = default;
         var bedsidePotions = Difficulty == Difficulty.Easy ? 0 : Potions <= 1 ? Potions : m_random.Next(1, Math.Min(3, Potions) + 1);
         Potions -= bedsidePotions;
         Camp = new CampRound(this, m_data, bedsidePotions);
@@ -326,6 +343,7 @@ internal sealed class Game
         // The camp has its own clock; a previous respawn must not hide the sleeping hero.
         foreach (var player in Players) player.RespawnTick = -1;
         m_hitFragments.Clear();
+        m_blood.Clear();
         m_landingDust.Clear();
         m_lightningTrail.Clear();
         m_dragonSmoke.Clear();
@@ -389,8 +407,11 @@ internal sealed class Game
 
     // A window resize must never change who a spell hits or when an actor despawns.
     private int CombatWidth => Math.Min(ViewWidth, ArcadeData.WideWidth);
+    private int CameraForWidth(int width) => IsCamp && m_data.IsRift
+        ? (int)ViewCamera.X + (width - ArcadeData.Width) / 2
+        : m_data.WideCameraX((int)ViewCamera.X, (int)ViewCamera.Y, width);
     private double CombatCameraX => ViewWidth == CombatWidth ? DisplayX :
-        m_data.WideCameraX((int)ViewCamera.X, (int)ViewCamera.Y, CombatWidth);
+        CameraForWidth(CombatWidth);
     private double CombatX(Fighter actor) => actor.X - 4096 + CombatCameraX + 8;
     public int SpellOffset => (CombatWidth - ArcadeData.Width) / 2 + (int)(DisplayX - CombatCameraX);
 
@@ -442,6 +463,7 @@ internal sealed class Game
             return;
         }
         TickCount++;
+        m_blood.RemoveAll(s => TickCount - s.Tick >= s.Lifetime);
         m_hitFragments.RemoveAll(fragment => TickCount - fragment.Tick >= fragment.Lifetime);
         if (Opening != null)
         {
@@ -736,6 +758,11 @@ internal sealed class Game
 
     internal void Spawn(SpawnDefinition spawn)
     {
+        if (m_data.IsRift && !IsCamp)
+        {
+            RiftCampaign.Spawn(this, spawn);
+            return;
+        }
         if (IsCamp)
             spawn = spawn with { Z = spawn.Z + Camp.DepthOffset };
         switch (spawn.Routine)
@@ -1097,6 +1124,62 @@ internal sealed class Game
         }
         var dx = target.X - actor.X;
         var dz = target.Z - actor.Z;
+        if (m_data.IsRift && actor.IsFree && target.Vulnerable &&
+            actor.Age >= actor.NextSpecial && Math.Abs(dx) > 0)
+        {
+            var direction = Math.Sign(dx);
+            if (actor.Kind is ActorKind.Stormcaller or ActorKind.HollowKing)
+            {
+                // Commit to a world position. Moving away after the warning must work.
+                actor.TargetX = target.X;
+                actor.TargetZ = target.Z;
+                actor.Facing = direction;
+                actor.NextSpecial = actor.Age + (actor.Health * 2 <= actor.BossHealthLimit ? 148 : 206);
+                actor.SetState(FighterState.Channeling, actor.Moves.Idle);
+                return default;
+            }
+            if (actor.Kind == ActorKind.FoxDuelist && Math.Abs(dx) is >= 56 and <= 93 && Math.Abs(dz) <= 5)
+            {
+                actor.NextSpecial = actor.Age + 172;
+                actor.Facing = direction;
+                actor.Vx = direction * 2.2;
+                actor.SetState(FighterState.Crouching, actor.Moves.JumpAttack);
+                return default;
+            }
+            if (actor.Kind is ActorKind.ReefRaider or ActorKind.TuskMariner && Math.Abs(dx) is >= 52 and <= 100 && Math.Abs(dz) < 6)
+            {
+                actor.NextSpecial = actor.Age + 160;
+                actor.Facing = direction;
+                actor.Vx = actor.Vy = 0;
+                actor.SetState(FighterState.Dashing, actor.Moves.Dash, true);
+                return default;
+            }
+            if (actor.Kind == ActorKind.ThornWraith && Math.Abs(dx) > 72)
+            {
+                // Step through the veil to the far side, leaving a short opening.
+                var behind = target.X + direction * 53;
+                if (behind > Progress + 12 && behind < Progress + 305 &&
+                    Ground(behind, target.Z) == actor.Y &&
+                    !Actors.Any(a => a != actor && Math.Abs(a.X - behind) < 18 && Math.Abs(a.Z - target.Z) < 10))
+                {
+                    AddLandingDust(actor);
+                    actor.X = behind;
+                    actor.Z = target.Z;
+                    actor.Facing = -direction;
+                    actor.NextSpecial = actor.Age + 210;
+                    actor.Cooldown = 28;
+                    AddLandingDust(actor);
+                    return default;
+                }
+            }
+            if (actor.Kind == ActorKind.ForgeBull && dx * dx + dz * dz < 72 * 72)
+            {
+                actor.Facing = direction;
+                actor.NextSpecial = actor.Age + (actor.Health * 2 <= actor.BossHealthLimit ? 135 : 185);
+                actor.SetState(FighterState.Quaking, actor.Moves.Idle);
+                return default;
+            }
+        }
         if (TryStartBrotherChuckle(actor, target, dx, dz))
             return default;
         return AssignedMeleeInput(actor, target, dx, dz);
@@ -1389,6 +1472,38 @@ internal sealed class Game
 
     private void UpdateFighter(Fighter actor, GameInput input)
     {
+        if (actor.State == FighterState.Channeling)
+        {
+            if (actor.StateTicks == NorthCampaign.StrikeTick)
+            {
+                EmitSound(actor.Kind == ActorKind.Stormcaller ? ArcadeSound.LightningStrike : ArcadeSound.Thunder, actor);
+                foreach (var hero in Players)
+                    if (hero.Vulnerable && Math.Abs(hero.Y - Ground(hero.X, hero.Z)) < 3 && NorthCampaign.InStrike(actor, hero))
+                        Hit(actor, hero, actor.Kind == ActorKind.Stormcaller ? 5 : 7, true);
+            }
+            if (actor.StateTicks >= NorthCampaign.StrikeTick + 24)
+                actor.SetState(FighterState.Idle, actor.Moves.Idle);
+            return;
+        }
+        if (actor.State == FighterState.Quaking)
+        {
+            if (actor.StateTicks == RiftCampaign.QuakeTick)
+            {
+                EmitSound(ArcadeSound.Hammer, actor);
+                AddLandingDust(actor);
+                foreach (var hero in Players)
+                {
+                    var dx = hero.X - actor.X;
+                    var dz = hero.Z - actor.Z;
+                    if (hero.Vulnerable && Math.Abs(hero.Y - Ground(hero.X, hero.Z)) < 3 &&
+                        dx * dx + dz * dz <= RiftCampaign.QuakeRadius * RiftCampaign.QuakeRadius)
+                        Hit(actor, hero, 6, true);
+                }
+            }
+            if (actor.StateTicks >= RiftCampaign.QuakeTick + 24)
+                actor.SetState(FighterState.Idle, actor.Moves.Idle);
+            return;
+        }
         if (actor.Rider is { IsHero: true } rider && actor.IsFree && input.Dismount)
         {
             actor.Rider = null;
@@ -1875,7 +1990,7 @@ internal sealed class Game
                 return;
             }
             // The brothers choose a single hammer blow by distance.
-            var swing = actor.Kind == ActorKind.BadBrother
+            var swing = actor.Kind is ActorKind.BadBrother or ActorKind.ForgeBull or ActorKind.HollowKing
                 ? distance switch { < 32 => 0, <= 40 => 1, _ => 2 }
                 : actor.Combo % actor.Moves.Attacks.Length;
             if (actor.Kind == ActorKind.Knight && distance >= 52)
@@ -1898,6 +2013,11 @@ internal sealed class Game
         var speed = actor.IsHero || actor.Rider != null ? 1.5 : actor.Kind switch
         {
             ActorKind.BadBrother => 0.5,
+            ActorKind.ForgeBull or ActorKind.HollowKing => 0.65,
+            ActorKind.FoxDuelist => 1.25,
+            ActorKind.TuskMariner => 0.8,
+            ActorKind.ThornWraith => 1.15,
+            ActorKind.ReefRaider => 0.95,
             ActorKind.Knight or ActorKind.DeathAdder => 1,
             _ => actor.Moves.WalkSpeed
         };
@@ -2246,7 +2366,7 @@ internal sealed class Game
 
     private bool TryGrab(Fighter actor)
     {
-        var victim = Actors.FirstOrDefault(a => a.Kind is ActorKind.Heninger or ActorKind.Longmoan or ActorKind.Amazon or ActorKind.Skeleton &&
+        var victim = Actors.FirstOrDefault(a => a.Kind is ActorKind.Heninger or ActorKind.Longmoan or ActorKind.Amazon or ActorKind.Skeleton or ActorKind.ReefRaider or ActorKind.ThornWraith or ActorKind.TuskMariner or ActorKind.FoxDuelist &&
             a.Vulnerable && (a.IsFree || a.State == FighterState.Hurt) &&
             (a.X - actor.X) * actor.Facing > 4 && (a.X - actor.X) * actor.Facing < 22 &&
             Math.Abs(a.Z - actor.Z) < 6 && Math.Abs(a.Y - actor.Y) < 8);
@@ -2275,7 +2395,7 @@ internal sealed class Game
         if (actor.Animation.Index == attack[2] && actor.Struck.Add(victim.Id))
         {
             ScatterHitFragments(actor, victim, attack);
-            Damage(victim, attack[1]);
+            Damage(victim, attack[1], actor.Facing);
             EmitSound(ArcadeSound.SoldierHeavyRecoil, victim);
             victim.Flash = 3;
             actor.Knees++;
@@ -2319,7 +2439,7 @@ internal sealed class Game
             victim.X = actor.X + actor.Facing * 12;
             victim.Y = actor.Y - 48;
             victim.Facing = -actor.Facing;
-            Damage(victim, m_data.Attacks[actor.Character.Throw][1]);
+            Damage(victim, m_data.Attacks[actor.Character.Throw][1], actor.Facing);
             victim.Vx = actor.Facing * 3;
             victim.Vy = -2;
             victim.Hits = 0;
@@ -2515,7 +2635,7 @@ internal sealed class Game
             return;
         }
         ReleaseGrab(target);
-        Damage(target, damage);
+        Damage(target, damage, source.X < target.X ? 1 : -1);
         if (target.Kind == ActorKind.Skeleton && (reaction is 1 or 2 || knock || target.Health == 0 || target.Hits >= 2))
             EmitSound(ArcadeSound.SkeletonHit, target);
         else if (target.IsHero && reaction == 12 && target.Y >= Ground(target.X, target.Z))
@@ -2565,10 +2685,18 @@ internal sealed class Game
         }
     }
 
-    private void Damage(Fighter target, int damage)
+    private void Bleed(Fighter enemy, int direction, bool pool = false)
+    {
+        if (!enemy.IsEnemy || enemy.Kind == ActorKind.Skeleton) return;
+        if (m_blood.Count == BloodSplash.Limit) m_blood.RemoveAt(0);
+        m_blood.Add(new BloodSplash(this, enemy, direction, enemy.Health == 0, pool));
+    }
+
+    private void Damage(Fighter target, int damage, int direction = 0)
     {
         var wasAlive = target.Health > 0;
         target.Health = Math.Max(0, target.Health - damage);
+        if (wasAlive && damage > 0 && direction != 0) Bleed(target, direction);
         if (!wasAlive || target.Health > 0 || target.Kind != ActorKind.DeathAdder || AreaIndex != ArcadeData.AreaCount - 1)
             return;
 
@@ -2601,9 +2729,9 @@ internal sealed class Game
             "gilius" => ArcadeSound.GiliusDeath,
             _ => ArcadeSound.AxDeath
         },
-        ActorKind.Heninger => ArcadeSound.HeningerDeath,
+        ActorKind.Heninger or ActorKind.ReefRaider or ActorKind.TuskMariner => ArcadeSound.HeningerDeath,
         ActorKind.Longmoan => ArcadeSound.LongmoanDeath,
-        ActorKind.Amazon => ArcadeSound.AmazonDeath,
+        ActorKind.Amazon or ActorKind.ThornWraith or ActorKind.FoxDuelist => ArcadeSound.AmazonDeath,
         ActorKind.Skeleton => ArcadeSound.SkeletonDeath,
         _ => ArcadeSound.BossDeath
     };
@@ -2673,6 +2801,7 @@ internal sealed class Game
                 actor.SetState(FighterState.Gone);
             else if (actor.IsEnemy)
             {
+                Bleed(actor, 0, pool: true);
                 actor.Flash = actor.Invulnerable = 0;
                 if (actor.Kind == ActorKind.DeathAdder && AreaIndex == ArcadeData.AreaCount - 1)
                 {

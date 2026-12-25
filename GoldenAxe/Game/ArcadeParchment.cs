@@ -37,9 +37,13 @@ internal sealed class ArcadeParchment : IArcadeMap
     private readonly int[] m_frame = new int[ArcadeData.Width * ArcadeData.Height];
     private int[] m_presentedFrame;
     private int[] m_shades;
+    private int m_tick;
     private int m_drawnTick = -1;
     private int m_presentedTick = -1;
     private int m_brightness = -1;
+    private int m_margin;
+    private int m_revealed;
+    internal double Opacity { get; private set; }
 
     private ArcadeParchment(ArcadeData data, SKBitmap atlas, int ticks, (int X, int Y)[] inkTiles,
         TextLine[] text, Func<int, (int X, int Y)?> quillOrigin, int quillEnd)
@@ -98,16 +102,15 @@ internal sealed class ArcadeParchment : IArcadeMap
 
     public void Draw(PixelScreenData screen, int[] shades, double elapsedSeconds)
     {
-        var tick = (int)Math.Floor(Math.Clamp(elapsedSeconds, 0, m_duration) * TicksPerSecond + 1e-9);
-        if (tick >= m_holdTick && tick < m_closeTick)
-            tick = m_holdTick;
+        SetTime(elapsedSeconds);
+        var tick = m_tick;
         if (tick != m_drawnTick)
         {
             DrawFrame(tick);
             m_drawnTick = tick;
         }
 
-        var brightness = (int)Math.Round(Math.Clamp((m_duration - elapsedSeconds) / ArcadeMapRecording.FadeSeconds, 0, 1) * 256);
+        var brightness = (int)Math.Round(Opacity * 256);
         if (shades == null && brightness == 256)
         {
             screen.SetBgraFrame(m_frame);
@@ -129,20 +132,61 @@ internal sealed class ArcadeParchment : IArcadeMap
         screen.SetBgraFrame(m_presentedFrame);
     }
 
+    internal void SetTime(double elapsedSeconds)
+    {
+        var tick = (int)Math.Floor(Math.Clamp(elapsedSeconds, 0, m_duration) * TicksPerSecond + 1e-9);
+        if (tick >= m_holdTick && tick < m_closeTick)
+            tick = m_holdTick;
+        m_tick = tick;
+        Opacity = Math.Clamp((m_duration - elapsedSeconds) / ArcadeMapRecording.FadeSeconds, 0, 1);
+        m_margin = tick < 2 || tick >= m_closeTick + 52 ? 112 :
+            tick < 54 ? 104 - (tick - 2) / 4 * 8 : tick >= m_closeTick ? 8 + (tick - m_closeTick) / 4 * 8 : 0;
+        m_revealed = tick < FirstReveal ? 0 : Math.Min((tick - FirstReveal) / FramesPerTile + 1, m_inkTiles.Length);
+    }
+
+    private int Letters(TextLine line) => m_tick < line.FirstTick ? 0 :
+        Math.Min((m_tick - line.FirstTick) / FramesPerLetter + 1, line.Text.Length);
+
+    // Transport the original timeline to the HD canvas. Each line includes its
+    // full text so its layout stays fixed while the quill writes.
+    internal void WritePresentation(Span<int> output)
+    {
+        var quill = m_quillOrigin(m_tick);
+        output[0] = m_tick;
+        output[1] = m_margin;
+        output[2] = quill?.X ?? -100;
+        output[3] = quill?.Y ?? -100;
+        output[4] = m_revealed;
+        output[5] = m_inkTiles.Length;
+        output[6] = m_text.Length;
+        int j = 7;
+        foreach (var (line, _) in m_text)
+        {
+            output[j++] = line.Y;
+            output[j++] = Letters(line);
+            output[j++] = line.Text.Length;
+            foreach (var ch in line.Text) output[j++] = ch;
+        }
+        for (int i = 0; i < m_revealed; i++)
+        {
+            output[j++] = m_inkTiles[i].X * TileSize;
+            output[j++] = m_inkTiles[i].Y * TileSize;
+        }
+    }
+
     private void DrawFrame(int tick)
     {
         Array.Fill(m_frame, Black);
-        if (tick < 2 || tick >= m_closeTick + 52)
+        if (m_margin >= ArcadeData.Height / 2)
             return;
 
         // The arcade clips the picture in eight-pixel steps around the screen center.
-        var margin = tick < 54 ? 104 - (tick - 2) / 4 * 8 : tick >= m_closeTick ? 8 + (tick - m_closeTick) / 4 * 8 : 0;
+        var margin = m_margin;
         for (var y = margin; y < ArcadeData.Height - margin; y++)
             m_atlas.AsSpan(y * m_atlasStride + margin, ParchmentWidth - margin)
                 .CopyTo(m_frame.AsSpan(y * ArcadeData.Width + margin));
 
-        var revealed = tick < FirstReveal ? 0 : Math.Min((tick - FirstReveal) / FramesPerTile + 1, m_inkTiles.Length);
-        for (var i = 0; i < revealed; i++)
+        for (var i = 0; i < m_revealed; i++)
         {
             var (tileX, tileY) = m_inkTiles[i];
             var x = tileX * TileSize;
@@ -163,7 +207,7 @@ internal sealed class ArcadeParchment : IArcadeMap
         {
             if (tick < line.FirstTick)
                 continue;
-            var letters = Math.Min((tick - line.FirstTick) / FramesPerLetter + 1, line.Text.Length);
+            var letters = Letters(line);
             var width = Math.Min(letters * TileSize, ArcadeData.Width - margin - ParchmentWidth);
             for (var y = Math.Max(line.Y, margin); y < Math.Min(line.Y + TileSize, ArcadeData.Height - margin); y++)
                 pixels.AsSpan((y - line.Y) * line.Text.Length * TileSize, width)

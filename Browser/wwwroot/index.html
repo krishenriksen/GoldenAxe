@@ -10,9 +10,10 @@ nav{justify-content:space-between;margin:0;padding:12px 16px}strong{font:bold 20
 button,input,select{color:inherit;background:#26252a;border:1px solid #494548;border-radius:6px;padding:9px 13px;font:600 13px system-ui;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
 button:active,button:hover,button.on{color:#ffda8b;border-color:#c49b58}
 #screen{position:relative;background:black;box-shadow:0 12px 42px #0008;aspect-ratio:25/14}
-canvas,#cover,.crt:after{width:100%;height:100%;position:absolute;inset:0;image-rendering:pixelated}
-.crt:after{content:'';background:repeating-linear-gradient(#0000 0 2px,#0003 2px 3px);pointer-events:none}
-#cover{background:url(title.png) center/contain no-repeat;display:grid;justify-items:center;align-content:end;gap:8px;padding-bottom:min(7vw,10vh);z-index:1}
+canvas,#cover,.crt:after{width:100%;height:100%;position:absolute;inset:0;image-rendering:auto}
+#action,#detail{z-index:1}
+.crt:after{z-index:3;content:'';background:repeating-linear-gradient(#0000 0 2px,#0003 2px 3px);pointer-events:none}
+#cover{background:black url(art/title.jpg) center/contain no-repeat;z-index:2}
 #cover[hidden]{display:none}
 #play,.primary{background:#ffcf73;color:#261906;box-shadow:0 4px #985023,0 8px 20px #0009;border:1px solid #ffe6aa;font:bold 16px system-ui;min-width:170px;padding:13px 22px}
 #play:disabled{background:#251f19;color:#ffdc95;cursor:wait}
@@ -21,10 +22,10 @@ footer{padding:15px 0;gap:10px 21px;color:#c5bfb3;font-size:13px}b{color:#ffda8b
 .pad{display:grid;grid-template-columns:repeat(3,46px);gap:3px}.pad button{font-size:20px;padding:8px 0}
 #touch .row{max-width:175px;gap:5px}
 @media(pointer:coarse),(max-width:700px){#touch{display:flex}nav{justify-content:center}button{padding:9px}footer{display:none}}
-@media(max-height:530px) and (orientation:landscape){nav{padding:4px}strong,footer{display:none}#touch{position:fixed;bottom:10px;left:8px;right:8px;opacity:.78;pointer-events:none}#touch button{pointer-events:auto}}
+@media(max-height:530px) and (orientation:landscape){nav{padding:4px}strong,footer{display:none}#touch{z-index:4;position:fixed;bottom:10px;left:8px;right:8px;opacity:.78;pointer-events:none}#touch button{pointer-events:auto}}
 #notice{position:fixed;bottom:10px;color:#ffda8b;background:#14141a;padding:8px;z-index:5}#notice:empty{display:none}
 [hidden]{display:none!important}
-#actions{display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
+#actions{padding:10px 0;display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
 #actions button{min-width:120px;font-size:15px}
 dialog{background:#19181e;border:1px solid #876836;color:inherit;width:min(92vw,400px);padding:24px;border-radius:10px}
 dialog::backdrop{background:#000b}
@@ -41,10 +42,12 @@ dialog .primary{padding:9px 16px;min-width:120px;font-size:14px}
 #roster li.empty{color:#aba49b}
 #session{color:#ffda8b;font-weight:bold}
 .online [data-tap^="F"],.online #saveHint{display:none}
-@media(max-width:540px){#actions button{min-width:90px;padding:8px;font-size:13px}#actions{gap:6px}#cover{padding-bottom:4%}}
+@media(max-width:540px){#actions button{min-width:90px;padding:8px;font-size:13px}#actions{gap:6px}}
+#screen:has(#cover[hidden]) + #actions{display:none}
 </style>
 <main><nav><strong>GOLDEN AXE</strong><div class="row"><span id="session"></span><button id="leave" hidden>Leave</button><button data-tap="P">Pause</button><button data-tap="F5">Save</button><button data-tap="F9">Load</button><button id="audio">Mute</button><button id="crt">CRT</button><button id="full">Fullscreen</button></div></nav>
-<section id="screen"><canvas width="400" height="224"></canvas><div id="cover"><div id="actions"><button id="play" disabled>Loading…</button><button id="coop" hidden>Online co-op</button></div></div></section>
+<section id="screen"><canvas id="action" width="800" height="448"></canvas><canvas id="detail" aria-hidden="true"></canvas><canvas id="landscape" aria-hidden="true"></canvas><div id="cover" role="img" aria-label="Golden Axe"></div></section>
+<div id="actions"><button id="play" disabled>Loading…</button><button id="coop" hidden>Online co-op</button></div>
 <div id="touch"><div class="pad"><i></i><button data-key="Up">↑</button><i></i><button data-key="Left">←</button><button data-key="Down">↓</button><button data-key="Right">→</button></div><div class="row"><button data-key="A">Magic</button><button data-key="LeftShift">Shift</button><button data-key="D">Jump</button><button data-key="S">Attack</button></div></div>
 <footer><span><b>↑ ↓ ← →</b> Move</span><span><b>A</b> Magic</span><span><b>S</b> Attack / Select</span><span><b>D</b> Jump</span><span><b>P</b> Pause</span><span id="saveHint"><b>F5 / F9</b> Save / Load</span></footer></main>
 <dialog id="lobby">
