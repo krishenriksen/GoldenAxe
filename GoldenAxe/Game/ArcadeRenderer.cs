@@ -22,7 +22,7 @@ namespace GoldenAxe;
 /// <remarks>
 /// Gameplay retains the original vertical scale and a stable reduced palette.
 /// </remarks>
-internal sealed class ArcadeRenderer
+internal sealed partial class ArcadeRenderer
 {
     public static readonly Rgb FireLightColor = new(255, 148, 55);
     public static readonly Rgb CampSmokeColor = new(157, 159, 164);
@@ -39,13 +39,19 @@ internal sealed class ArcadeRenderer
     private readonly byte m_emberCore;
     private readonly byte[] m_campfireWood;
     private readonly byte[] m_redTint, m_whiteTint;
-    private readonly byte[] m_bloodColors;
+    private readonly byte[] m_bloodColors, m_splashColors;
     private readonly Dictionary<int[][][], MagicFrame[]> m_magicFrames = new();
     private TerrainShading m_terrainShading;
+    private SceneryLighting m_scenery;
+    private SurfaceLight[] m_surfaces;
+    private PaintedStage m_painting;
+    private int m_paintedWidth;
+    internal bool BrowserPresentation { get; init; }
     private (int X, int Y)? m_checkedSceneryView;
     private bool m_reportedSceneryGap;
     internal const int MagicMeterTop = 12;
     private const byte MinimumMagicOpacity = 64;
+    private const int FireRadiusX = 91, FireRadiusY = 40;
     private const double ShadowSkew = 0.55;
     private const double ShadowSquash = 0.28;
 
@@ -69,6 +75,7 @@ internal sealed class ArcadeRenderer
         m_filledRed = Color(255, 32, 32);
         m_hudRed = Color(255, 0, 0);
         m_bloodColors = [Color(70, 22, 17), Color(82, 9, 22), Color(124, 12, 22), Color(180, 22, 32)];
+        m_splashColors = [..m_bloodColors, Color(255, 40, 35)];
         m_hudPink = Color(255, 165, 189);
         m_redTint = Enumerable.Repeat(m_hudRed, 16).ToArray();
         m_whiteTint = Enumerable.Repeat(data.White, 16).ToArray();
@@ -124,6 +131,20 @@ internal sealed class ArcadeRenderer
         var backgroundX = (int)Math.Floor(u * m_data.Parallax[0][0] + m_data.Parallax[0][1]);
         var backgroundY = (int)(v * m_data.Parallax[1][0] + m_data.Parallax[1][1]);
         CheckBottomScenery(game, (int)u, v, backgroundX, backgroundY);
+        m_surfaces = null;
+        if (effects && tint == null && !showTerrainShade && effectOpacity != 0)
+        {
+            if (m_scenery?.Camp != game.IsCamp)
+                m_scenery = new SceneryLighting(m_data, game.IsCamp);
+            m_surfaces = screen.BeginScenery(screen.Palette[m_data.White].R);
+            if (m_paintedWidth != screen.Width)
+            {
+                m_painting = new PaintedStage(game.AreaIndex, screen.Width, BrowserPresentation);
+                m_paintedWidth = screen.Width;
+            }
+            m_painting.Prepare((int)u, v, game.IsCamp, effectOpacity);
+            screen.Painting = m_painting;
+        }
         var drawSky = m_data.Sky != null && !game.IsCamp;
         if (drawSky)
         {
@@ -186,12 +207,16 @@ internal sealed class ArcadeRenderer
             screen.SmokeColor = tint ?? CampSmokeColor;
             screen.SmokeOpacity = effectOpacity;
             dustTints = SampleLandingDustTints(screen, game);
+            if (m_surfaces != null)
+                DrawSceneryEffects(screen, game, (int)u, v);
             DrawFireballHeatHaze(screen, game);
             GroundFog.Draw(screen, game, m_data.CameraY, tint, effectOpacity);
             foreach (var fragment in game.HitFragments)
                 fragment.Draw(screen, game, m_bloodColors, effectOpacity, grounded: true, m_data.White, m_emberCore, m_orange);
             foreach (var mark in game.ScorchMarks)
                 mark.Draw(screen, game, effectOpacity);
+            foreach (var splash in game.Blood)
+                splash.Draw(screen, game, m_splashColors, effectOpacity, grounded: true);
             DrawContactShadows(screen, game);
             DrawMagicGroundGlow(screen, game, tint, effectOpacity);
             if (game.IsCamp)
@@ -298,7 +323,9 @@ internal sealed class ArcadeRenderer
             Sprite(screen, step.Frame, actor.Palette,
                 point.X + step.Dx * actor.Facing, point.Y + step.Dy, flip,
                 flash: actor.Flash > 0 && !magicTint, softFlash: effects, softenOutline: effects && IsCharacter(actor),
-                campfireWood: effects && actor.Kind == ActorKind.Campfire);
+                campfireWood: effects && actor.Kind == ActorKind.Campfire,
+                arc: effects && game.MagicTick < 0 && actor.Kind is ActorKind.Lightning or ActorKind.LightningCharge
+                    ? opacity : (byte)0);
             if (actor.Kind == ActorKind.BodyPile)
                 Sprite(screen, 1129 + actor.StateTicks / 6 % 4, DeathAdderEntrance.SnakePalette, point.X, point.Y, flip);
             if (magicTint)
@@ -355,6 +382,8 @@ internal sealed class ArcadeRenderer
         if (effects)
         {
             DrawFireLighting(screen, game);
+            foreach (var splash in game.Blood)
+                splash.Draw(screen, game, m_splashColors, effectOpacity, grounded: false);
             if (game.MagicTick < 0)
                 DrawFloorLightningGlow(screen, game, tint, effectOpacity);
             DrawLandingDust(screen, game, dustTints, behind: false);
@@ -373,7 +402,7 @@ internal sealed class ArcadeRenderer
         if (shake != default)
             screen.OffsetScene(shake.X, shake.Y);
         ProfileStage?.Invoke("screen shake");
-        if (game.Opening == null)
+        if (!BrowserPresentation && game.Opening == null)
         {
             var opacity = game.HudOpacity;
             if (opacity > 0)
@@ -387,7 +416,7 @@ internal sealed class ArcadeRenderer
                 screen.EndTranslucentSprite();
             }
         }
-        else if (game.Opening.ShowingDialogue)
+        else if (!BrowserPresentation && game.Opening.ShowingDialogue)
         {
             var speaker = game.Opening.Speaker(game);
             var point = game.ProjectView(speaker.X, speaker.Z, speaker.Y);
@@ -530,8 +559,8 @@ internal sealed class ArcadeRenderer
                 var foot = game.ProjectView(actor.X, actor.Z, actor.Y);
                 var time = game.TickCount / 60.0;
                 var flicker = 1 + 0.10 * Math.Sin(time * 11) + 0.06 * Math.Sin(time * 29);
-                DrawSoftEllipse(screen, foot.X, foot.Y + 1, 78, 33, 82 * flicker, occludedByGround: true);
-                DrawSoftEllipse(screen, foot.X, foot.Y - 13, 27, 25, 64 * flicker);
+                DrawSoftEllipse(screen, foot.X, foot.Y + 1, FireRadiusX, FireRadiusY, 100 * flicker, occludedByGround: true);
+                DrawSoftEllipse(screen, foot.X, foot.Y - 13, 36, 34, 74 * flicker);
             }
             else if (actor.Kind == ActorKind.Fireball)
             {
@@ -736,7 +765,8 @@ internal sealed class ArcadeRenderer
                         frame.Width * 0.65 + 12, frame.Height * 0.55 + 8, renderOpacity * 0.22, EllipseEffect.Magic);
                 }
                 screen.BeginTranslucentSprite(renderOpacity);
-                Sprite(screen, effect[0], effect[1], point.X, point.Y, effect[2] == 1);
+                Sprite(screen, effect[0], effect[1], point.X, point.Y, effect[2] == 1,
+                    arc: effects ? renderOpacity : (byte)0);
                 screen.EndTranslucentSprite();
             }
         }
@@ -1126,7 +1156,7 @@ internal sealed class ArcadeRenderer
             var centerX = point.X;
             var centerY = point.Y + (potion ? 1.5 : 0.5);
             var height = Math.Max(0, ground - actor.Y);
-            var strength = 100 / (1 + height / 36) * ActorFade(game, actor);
+            var strength = 115 / (1 + height / 36) * ActorFade(game, actor);
             var validPose = (uint)step.Frame < (uint)m_data.Frames.Length;
             if (!potion && actor.State is FighterState.Down or FighterState.Dying or FighterState.StruckByOwnAxe or FighterState.Petrified or FighterState.Respawning && validPose)
             {
@@ -1144,7 +1174,7 @@ internal sealed class ArcadeRenderer
                 centerX += pose.Feet.Center;
                 radiusX = pose.Feet.Width * 0.5 + 4;
                 radiusY = 4;
-                strength *= 0.65;
+                strength *= 0.85;
             }
             else if (!potion && !actor.IsMount && validPose)
             {
@@ -1185,7 +1215,7 @@ internal sealed class ArcadeRenderer
                 var y = top + sy;
                 var depth = y + 0.5 - point.Y;
                 var z = actor.Z + depth * 4 / 3;
-                var fade = Math.Clamp(1 + depth / 27, 0.12, 1);
+                var fade = Math.Clamp(1 + depth / 36, 0.12, 1);
                 // Deepen the contact end without changing the distant silhouette or its soft edge.
                 // Airborne actors lose this extra grounding as they rise away from the floor.
                 var nearFeet = Math.Clamp(1 - Math.Abs(depth) / 18, 0, 1);
@@ -1234,7 +1264,25 @@ internal sealed class ArcadeRenderer
             softened[i] = (byte)(4 * mask[i] + 2 * (mask[i - 1] + mask[i + 1] + mask[i - width] + mask[i + width]) +
                 mask[i - width - 1] + mask[i - width + 1] + mask[i + width - 1] + mask[i + width + 1]);
         }
-        return new SunShadow(left, top, width, height, softened);
+        // Widen the penumbra with distance from the feet. This second, wider
+        // kernel runs only once per pose and facing, never during a shadow blit.
+        var penumbra = (byte[])softened.Clone();
+        for (var y = 0; y < height; y++)
+        {
+            var blend = Math.Clamp(-(y + top) / 14.0, 0, 1);
+            if (blend == 0)
+                continue;
+            for (var x = 0; x < width; x++)
+            {
+                var sum = 0;
+                for (var yy = Math.Max(0, y - 2); yy <= Math.Min(height - 1, y + 2); yy++)
+                for (var xx = Math.Max(0, x - 2); xx <= Math.Min(width - 1, x + 2); xx++)
+                    sum += softened[yy * width + xx];
+                var index = y * width + x;
+                penumbra[index] = (byte)Math.Round(softened[index] * (1 - blend) + sum * blend / 25);
+            }
+        }
+        return new SunShadow(left, top, width, height, penumbra);
     }
 
     private sealed record SunShadow(int Left, int Top, int Width, int Height, byte[] Mask);
@@ -1374,7 +1422,7 @@ internal sealed class ArcadeRenderer
             var dx = actor.X - fire.X;
             var dy = (actor.Z - fire.Z) * 0.75;
             var distance = Math.Sqrt(dx * dx + dy * dy);
-            var fireCoverage = 1 - dx * dx / (78 * 78) - dy * dy / (33 * 33);
+            var fireCoverage = 1 - dx * dx / (FireRadiusX * FireRadiusX) - dy * dy / (FireRadiusY * FireRadiusY);
             if (distance <= 5 || fireCoverage <= 0)
                 continue;
 
@@ -1725,6 +1773,7 @@ internal sealed class ArcadeRenderer
     private void Layer(PixelScreenData screen, TileLayer layer, int u, int v, byte[] palette, bool high, bool opaque,
         bool wrap = false, bool skipSky = false, byte[] previousPalette = null, byte opacity = 255)
     {
+        var lights = m_surfaces == null || wrap ? null : m_scenery.Plane(layer);
         var layerWidth = layer.Width * 8;
         var layerHeight = layer.Height * 8;
         var xOrigin = u - layer.X;
@@ -1775,6 +1824,13 @@ internal sealed class ArcadeRenderer
                         screen.SetPixelAtOffset(offset, color);
                     else
                         screen.Pixels[offset] = color;
+                    if (lights != null)
+                    {
+                        ref var light = ref lights[y * layerWidth + x + i];
+                        if (light.Exposure == 0)
+                            light = m_scenery.Bake(layer, x + i, y, group, pen);
+                        m_surfaces[offset] = light;
+                    }
                 }
             }
         }
@@ -1821,7 +1877,7 @@ internal sealed class ArcadeRenderer
 
     internal void Sprite(PixelScreenData screen, int index, int palette, double anchorX, double anchorY, bool flip,
         bool flash = false, int divisor = 1, bool softFlash = false, bool softenOutline = false, bool campfireWood = false,
-        byte[] paletteOverride = null, bool keepTerrainShade = false, int verticalDivisor = 1, bool flipY = false)
+        byte[] paletteOverride = null, bool keepTerrainShade = false, int verticalDivisor = 1, bool flipY = false, byte arc = 0)
     {
         if (index < 0 || index >= m_data.Frames.Length)
             return;
@@ -1849,6 +1905,17 @@ internal sealed class ArcadeRenderer
                 else
                     screen.SetPixelAtOffset(offset, flash && !softFlash ? m_data.White : spritePalette[pen], keepTerrainShade: keepTerrainShade);
 
+                if (arc != 0 && m_data.SpriteColors[palette][pen] != 0)
+                    ArcLight(screen, left + x, top + y, arc);
+                if (softenOutline && m_surfaces != null && !m_scenery.Camp && sourceColors[pen] != 0)
+                {
+                    // Catch the upper, sun-facing edge inside the softened outline.
+                    var side = flip ? -1 : 1;
+                    if (frameY <= 1 || frameX + side < 0 || frameX + side >= frame.Width ||
+                        !IsOpaquePen(m_data.SpritePens[sourceOffset - stride + side]) ||
+                        !IsOpaquePen(m_data.SpritePens[sourceOffset - 2 * stride]))
+                        screen.LightPixel(offset, (byte)(48 * screen.SpriteOpacity / 255));
+                }
                 if (flash && softFlash)
                     screen.LightPixel(offset, 56);
             }

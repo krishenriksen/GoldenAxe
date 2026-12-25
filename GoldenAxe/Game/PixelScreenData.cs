@@ -20,6 +20,9 @@ namespace GoldenAxe;
 /// </summary>
 public class PixelScreenData
 {
+    internal PaintedStage Painting { get; set; }
+    private SurfaceLight[] m_surfaces;
+    private int m_surfaceFade;
     private byte[] m_shade;
     private byte[] m_terrainShade;
     private byte[] m_light;
@@ -33,6 +36,7 @@ public class PixelScreenData
     private (byte ColorIndex, byte Weight)[] m_refraction;
     private (PixelColor Background, byte Opacity, int Group)[] m_translucent;
     private byte m_spriteOpacity = 255;
+    internal byte SpriteOpacity => m_spriteOpacity;
     private int m_spriteGroup;
     private int[] m_bgraFrame;
     private int[] m_sceneSnapshot;
@@ -70,6 +74,8 @@ public class PixelScreenData
     public void Clear(byte colorIndex = 0)
     {
         m_hasBgraFrame = false;
+        m_surfaceFade = 0;
+        Painting = null;
         OutputColorCurve = null;
         Array.Fill(Pixels, colorIndex);
         if (m_shade != null)
@@ -96,6 +102,14 @@ public class PixelScreenData
             Array.Clear(m_translucent);
         m_spriteOpacity = 255;
         m_spriteGroup = 0;
+    }
+
+    internal SurfaceLight[] BeginScenery(byte brightness)
+    {
+        m_surfaceFade = brightness * 256 / 255;
+        m_surfaces ??= new SurfaceLight[Pixels.Length];
+        Array.Clear(m_surfaces);
+        return m_surfaces;
     }
 
     internal void RefractPixel(int offset, int sampleOffset, byte weight)
@@ -183,8 +197,8 @@ public class PixelScreenData
         {
             for (var i = 0; i < Pixels.Length; i++)
             {
-                var color = GetColorAtOffset(i);
-                destination[i] = color.Bgra;
+                int weight = Painting != null && m_surfaces[i].Exposure != 0 ? Painting.Coverage(i) : 0;
+                destination[i] = weight == 0 ? GetColorAtOffset(i).Bgra : Paint(i, weight);
             }
         }
         if (applyOutputCurve && OutputColorCurve != null)
@@ -193,9 +207,28 @@ public class PixelScreenData
             {
                 var pixel = destination[i];
                 destination[i] = OutputColorCurve[pixel & 255] | OutputColorCurve[(pixel >> 8) & 255] << 8 |
-                    OutputColorCurve[(pixel >> 16) & 255] << 16 | unchecked((int)0xff000000);
+                    OutputColorCurve[(pixel >> 16) & 255] << 16 | (pixel & unchecked((int)0xff000000));
             }
         }
+    }
+
+    private int Paint(int i, int weight)
+    {
+        var terrain = TerrainShadeOpacity == 0 ? 0 : m_terrainShade[i] * TerrainShadeOpacity / 255;
+        int shade = Math.Min(245, terrain + (m_shade?[i] ?? 0) + 10);
+        int flame = m_light?[i] ?? 0, magic = m_magicLight?[i] ?? 0;
+        var glow = Math.Max(flame, magic);
+        PixelColor light = glow == 0 ? default(PixelColor) : (PixelColor)(magic > flame ? MagicLightColor : LightColor);
+        int haze = Math.Max(m_smoke?[i] ?? 0, (m_fog?[i] ?? 0) / 3);
+        if (haze > glow)
+        {
+            light = new PixelColor(166, 189, 199);
+            glow = haze * Painting.Fade / 255;
+        }
+        if (m_dust != null && m_dust[i].Opacity != 0)
+            weight = weight * (255 - m_dust[i].Opacity) / 255;
+        int original = weight == 255 ? 0 : GetColorAtOffset(i).Bgra;
+        return Painting.Composite(i, original, weight, shade, glow, light);
     }
 
     /// <summary>
@@ -203,6 +236,11 @@ public class PixelScreenData
     /// </summary>
     internal void OffsetScene(int dx, int dy)
     {
+        if (Painting != null)
+        {
+            Painting.ShiftX = dx;
+            Painting.ShiftY = dy;
+        }
         m_sceneSnapshot ??= new int[Pixels.Length];
         CopyToBgra(m_sceneSnapshot, applyOutputCurve: false);
         m_bgraFrame ??= new int[Pixels.Length];
@@ -241,6 +279,9 @@ public class PixelScreenData
             var sprite = m_translucent[offset];
             color = BlendColor(sprite.Background, color, sprite.Opacity);
         }
+
+        if (m_surfaceFade != 0 && m_surfaces[offset].Exposure != 0)
+            color = m_surfaces[offset].Apply(color, m_surfaceFade);
 
         if (m_refraction != null && m_refraction[offset].Weight != 0)
         {
@@ -354,6 +395,8 @@ public class PixelScreenData
             m_translucent[offset] = default;
 
         Pixels[offset] = colorIndex;
+        if (m_surfaceFade != 0)
+            m_surfaces[offset] = default;
         if (m_shade != null)
             m_shade[offset] = 0;
         if (TerrainShadeOpacity != 0 && !keepTerrainShade)

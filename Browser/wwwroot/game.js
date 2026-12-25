@@ -1,19 +1,24 @@
+import {ready,present} from './presentation.js';
 const $=s=>document.querySelector(s), play=$('#play'), screenBox=$('#screen');
-const ctx=$('canvas').getContext('2d',{alpha:false});
-let frame,rgba,resizeTimer;
+const ctx=$('#action').getContext('2d');
+let viewWidth,resizeTimer;
 function fitView(){
+  if(document.body.classList.contains('home'))return;
   const {canvas}=ctx;
   const touch=$('#touch');
   const controls=$('nav').offsetHeight+$('footer').offsetHeight+
     (getComputedStyle(touch).position==='fixed'?0:touch.offsetHeight);
   const height=Math.max(1,window.innerHeight-controls-1);
   // Keep the 224-pixel vertical scale. Wider windows reveal more scenery.
-  const width=game.Resize(2*Math.ceil(window.innerWidth*canvas.height/height/2));
-  if(frame?.width===width)return;
-  canvas.width=width;
-  screenBox.style.aspectRatio=width+'/'+canvas.height;
-  frame=ctx.createImageData(width,canvas.height);
-  rgba=new Uint32Array(frame.data.buffer);
+  viewWidth=game.Resize(2*Math.ceil(window.innerWidth*224/height/2));
+  if(canvas.width!==viewWidth*2)canvas.width=viewWidth*2;
+  const scale=Math.min(5,Math.max(2,Math.ceil(window.innerWidth/viewWidth)));
+  const background=$('#landscape');
+  if(background.width!==viewWidth*scale || background.height!==224*scale){
+    background.width=viewWidth*scale;
+    background.height=224*scale;
+  }
+  screenBox.style.aspectRatio=viewWidth+'/224';
 }
 function scheduleFit(){
   clearTimeout(resizeTimer);
@@ -29,7 +34,7 @@ function fail(e){
   socket?.close();socket=null;
   lobby.close();
   $('#coop').hidden=true;
-  console.error(e); running=false; $('#cover').hidden=false;
+  console.error(e); document.body.classList.add('home'); running=false; $('#cover').hidden=false;
   play.disabled=false;play.textContent='Retry';play.onclick=()=>location.reload();
   $('#notice').textContent=String(e).slice(0,160);
 }
@@ -98,6 +103,7 @@ function endOnline(message){
 }
 const lobby=$('#lobby'),room=$('#room');
 $('#coop').onclick=()=>lobby.showModal();
+$('#hero').onchange=()=>$('#heroIcon').style.backgroundPosition=$('#hero').selectedIndex*50+'% center';
 $('#leave').onclick=()=>location.reload();
 $('#back').onclick=$('#cancel').onclick=()=>lobby.close();
 lobby.onclose=()=>{
@@ -149,18 +155,23 @@ $('#setup').onsubmit=e=>{
           const ready=i<heroes.length;
           item.classList.toggle('empty',!ready);
           item.textContent='P'+(i+1)+' · '+(ready?fighter(i):'Waiting…')+(i===seat?' (you)':'');
+          if(ready){
+            const icon=document.createElement('i');
+            icon.className='portrait';
+            icon.style.backgroundPosition=heroes[i]*50+'% center';
+            item.prepend(icon);
+          }
           $('#roster').append(item);
         }
         $('#code').value=code;$('#copy').hidden=false;$('#copy').textContent='Copy code';
         return;
       }
       game.Online(heroes[0],heroes[1],heroes[2]??-1,difficulty,seed);
-      online=running=true;lobby.close();
-      $('#cover').hidden=true;$('#leave').hidden=false;
+      online=true;lobby.close();
+      $('#leave').textContent='Leave';
       document.body.classList.add('online');
       $('#session').textContent='P'+(seat+1)+' · '+fighter(seat);
-      fitView();
-      requestAnimationFrame(draw);
+      enterGame();
     }catch(error){fail(error)}
   };
   ws.onclose=e=>{
@@ -226,15 +237,126 @@ function draw(now){
         if(!running)return;
       }else ptr=game.Tick(last?(now-last)/1000:1/60);
       last=now;
-      const src=new Uint32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,rgba.length);
-      for(let i=0;i<src.length;i++){
-        const c=src[i];rgba[i]=0xff000000|(c&0xff00)|((c&255)<<16)|((c>>>16)&255);
-      }
-      ctx.putImageData(frame,0,0);
+      const src=new Uint32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,viewWidth*224);
+      if(!present(ctx,game,runtime,src,viewWidth)){showMenu();return}
     }
     requestAnimationFrame(draw);
   }catch(e){fail(e)}
 }
+const selection=$('#select');
+const choices=$('#choices');
+const difficulty=[...document.querySelectorAll('.difficulties button')];
+const emblems=['Earth','Fire','Lightning'];
+let selected=Number(read('hero') || 0), level=1;
+function choose(index){
+  selected=(index+3)%3;
+  [...choices.children].forEach((el,i)=>{
+    el.classList.toggle('on',i===selected);
+    el.setAttribute('aria-pressed',String(i===selected));
+  });
+}
+function setLevel(index){
+  level=Math.min(2,Math.max(0,index));
+  difficulty.forEach((el,i)=>{
+    el.classList.toggle('on',i===level);
+    el.setAttribute('aria-pressed',String(i===level));
+  });
+}
+for(let i=0;i<3;i++){
+  const tile=document.createElement('button');
+  tile.innerHTML='<i class="portrait"></i><b></b><small></small>';
+  tile.querySelector('i').style.backgroundPosition=i*50+'% center';
+  tile.querySelector('b').textContent=$('#hero').options[i].text;
+  tile.querySelector('small').textContent=emblems[i];
+  tile.onclick=()=>choose(i);
+  difficulty[i].onclick=()=>setLevel(i);
+  choices.append(tile);
+  const player=document.createElement('div');
+  player.className='fighter';player.id='fighter'+i;
+  player.innerHTML='<i class="portrait"></i><div><b></b><em><span class="health"></span></em><em><span class="magic"></span></em><small></small></div>';
+  $('#fighters').append(player);
+}
+for(let i=0;i<36;i++){
+  const dot=document.createElement('i');
+  dot.style.cssText='left:'+(i*61%100)+'%;top:'+(28+i*43%78)+'%;animation-delay:-'+i*.91+'s;animation-duration:'+(5+i%8)+'s';
+  $('#embers').append(dot);
+}
+function enterGame(){
+  document.body.classList.remove('home');
+  $('#cover').hidden=true;
+  selection.hidden=true;
+  $('#title').hidden=false;
+  document.activeElement?.blur();
+  fitView();last=0;running=true;
+  requestAnimationFrame(draw);
+}
+function updateResume(){
+  if(!read('save') || $('#resume'))return;
+  const resume=document.createElement('button');
+  resume.id='resume';
+  resume.textContent='Load checkpoint';
+  resume.onclick=()=>{
+    try{unlock()}catch(e){console.warn(e)}
+    enterGame();
+    tap('F9');
+  };
+  $('#actions').append(resume);
+}
+function showMenu(){
+  updateResume();
+  running=false;
+  held.clear();game.Clear();
+  document.body.classList.add('home');
+  $('#cover').hidden=false;
+  $('#hud').hidden=$('#line').hidden=true;
+  play.focus({preventScroll:true});
+}
+$('#cancelSolo').onclick=()=>{
+  selection.hidden=true;$('#title').hidden=false;
+  play.focus({preventScroll:true});
+};
+$('#begin').onclick=()=>{
+  game.Solo(selected,level);
+  enterGame();
+};
+function menuKey(code){
+  if(lobby.open || running || play.disabled)return false;
+  if(selection.hidden){
+    if(code==='Enter'||code==='KeyS'||code==='Space')play.click();
+    else return false;
+  }else{
+    if(code==='ArrowLeft')choose(selected-1);
+    else if(code==='ArrowRight')choose(selected+1);
+    else if(code==='ArrowUp')setLevel(level-1);
+    else if(code==='ArrowDown')setLevel(level+1);
+    else if(code==='Escape')$('#cancelSolo').click();
+    else if(['KeyS','Enter','Space'].includes(code))$('#begin').click();
+    else return false;
+  }
+  return true;
+}
+addEventListener('keydown',e=>{
+  if(running || lobby.open || e.repeat || e.defaultPrevented)return;
+  if((e.code==='Enter'||e.code==='Space') && e.target.matches?.('button'))return;
+  if(menuKey(e.code))e.preventDefault();
+});
+let padHeld=new Set();
+function scanMenu(){
+  requestAnimationFrame(scanMenu);
+  if(running || lobby.open)return;
+  let pad;
+  try{pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean)}catch{return}
+  if(!pad)return;
+  const next=new Set();
+  for(const [code,i,axis,sign] of [['ArrowLeft',14,0,-1],['ArrowRight',15,0,1],['ArrowUp',12,1,-1],['ArrowDown',13,1,1],['KeyS',0],['KeyS',2],['Escape',1]]){
+    if(pad.buttons[i]?.pressed||pad.axes[axis]*sign>.55){
+      if(!padHeld.has(code)&&!next.has(code))menuKey(code);
+      next.add(code);
+    }
+  }
+  padHeld=next;
+}
+
 async function init(){
   const {dotnet}=await import('./_framework/dotnet.js');
   runtime=await dotnet.create();
@@ -243,22 +365,18 @@ async function init(){
   play.textContent='Preparing arcade…';
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
   game.Start(read('save'),read('hero'));
-  fitView();
+  await ready;
   addEventListener('resize',scheduleFit);
   const observer=new ResizeObserver(scheduleFit);
   for(const element of document.querySelectorAll('nav,footer,#touch'))observer.observe(element);
   play.disabled=false;play.textContent='Play solo';$('#coop').hidden=false;
   play.onclick=()=>{
     try{unlock()}catch(e){console.warn(e)}
-    $('#cover').hidden=true;running=true;
-    requestAnimationFrame(draw);
+    choose(selected);setLevel(level);
+    $('#title').hidden=true;selection.hidden=false;
+    $('#begin').focus({preventScroll:true});
   };
-  if(read('save')){
-    const resume=document.createElement('button');
-    resume.textContent='Load checkpoint';
-    resume.onclick=()=>{play.click();tap('F9')};
-    $('#actions').append(resume);
-  }
-  play.focus({preventScroll:true});
+  updateResume();
+  requestAnimationFrame(scanMenu);
 }
 init().catch(fail);

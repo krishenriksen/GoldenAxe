@@ -54,6 +54,7 @@ internal sealed class Campaign : IDisposable
     private bool ShowingAlbum => m_map != null && m_game.RescuingCaptives;
     private double AlbumBrightness => Math.Clamp(1 - (m_mapSeconds - m_albumFadeAt) / 0.8, 0, 1);
     private PauseScreen m_pause = new();
+    private readonly bool m_browser;
     private readonly SaveGameStore m_saveGame;
     private AreaCheckpoint m_checkpoint;
     private double m_savedSeconds;
@@ -129,8 +130,9 @@ internal sealed class Campaign : IDisposable
         m_map?.Dispose();
     }
 
-    public Campaign(bool sound, SaveGameStore saveGame = null)
+    public Campaign(bool sound, SaveGameStore saveGame = null, bool browser = false)
     {
+        m_browser = browser;
         m_saveGame = saveGame ?? new SaveGameStore(SaveGameStore.DefaultFile);
         LoadArea(0);
         m_pixels = m_arcade = new PixelScreenData(ArcadeData.Width, ArcadeData.Height, m_data.Palette);
@@ -151,6 +153,24 @@ internal sealed class Campaign : IDisposable
     private static readonly Key[] s_buttons =
         [Key.Left, Key.Right, Key.Up, Key.Down, Key.S, Key.LeftShift, Key.D, Key.A, Key.P];
     internal bool OnlineFinished { get; private set; }
+
+    internal void StartSolo(int hero, int difficulty)
+    {
+        ResetScreens();
+        m_introTicks = 0;
+        m_titleSeconds = null;
+        HeroPreference.Selected = hero;
+        m_difficulty = (Difficulty)difficulty;
+        LoadArea(0);
+        StartGame(hero);
+    }
+
+    internal HeroSelection Selection => m_selection;
+    internal int IntroRemaining => m_introTicks;
+    internal bool AtTitle => m_titleSeconds.HasValue || m_selection != null;
+    internal Game CurrentGame => m_game;
+    internal bool ShowingMap => m_map != null;
+    internal PaintedStage Painting => m_pixels?.Painting;
 
     internal void StartOnline(int hero, int partner, int difficulty, int seed, int third = -1)
     {
@@ -458,7 +478,7 @@ internal sealed class Campaign : IDisposable
     private void LoadArea(int area)
     {
         m_data = m_areas[area] ??= new ArcadeData(ArcadeData.AssetDirectory, area);
-        m_renderer = new ArcadeRenderer(m_data);
+        m_renderer = new ArcadeRenderer(m_data) { BrowserPresentation = m_browser };
         m_fadePalettes = null;
     }
 

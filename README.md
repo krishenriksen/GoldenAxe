@@ -6,14 +6,16 @@
 
 As a kid I loved this game, literally spending hours watching people play at the arcade whilst I rationed out my limited money so I could play it myself. Even watching the auto-play was exciting.
 
-My aim was to keep the graphics and behaviour authentic, but with extra touches to complement the game. There's no 'upscaled' sprites, but there are many visual tweaks and improvements made throughout.
+This branch adds a painted title screen, fighter portraits and panoramic scenery. The browser composites the artwork at display resolution behind the animated fighters. Ramps, pits, the turtle and the eagle keep their terrain artwork so the visible edges follow the collision map.
 
 ![Tyris rides a red dragon and fires at an enemy in the forest](img/dragon-ride.webp)
 
 ## What I added
 
-- **Firelight and lightning.** The ground glows red beneath Tyris’s dragon and slowly cools after the flame passes. Gilius’s lightning cages light up each enemy they catch.
-- **Moving shadows.** Fighters cast long shadows across the scenery. Circle the campfire and your shadow swings around with you, darkest at your feet.
+- **Combat effects.** Hits spray blood in the direction of impact. Lethal blows produce a larger spray and a spreading pool where the enemy lands. Skeletons shed fragments.
+- **Scenery and lighting.** Sunlight filters through the forest onto moss and fallen leaves. Mountains rise behind Turtle Village, and flickering wall torches light the castle stonework. Surface detail follows each scrolling layer on desktop and in the browser.
+- **Firelight and lightning.** The ground glows red beneath Tyris’s dragon and slowly cools after the flame passes. Blue light follows the arcs of Gilius’s lightning cages and Death Adder’s bolts.
+- **Moving shadows.** Fighters cast shadows that soften with distance from their feet. Circle the campfire and your shadow swings around with you, darkest at your feet.
 - **Transparency and softer sprite edges.** You can see the scenery through a sword swipe. A little of the background shows through the black outlines of the fighters, while the detail inside each sprite stays crisp.
 - **Particle effects.** Blue sparks drift up from potions, and smoke curls up behind dragon fire. Skeletons break through the earth in a plume of dust that drifts with the wind. When Death Adder’s axe lands, the blood spatters and stays on the stone.
 - **Smoother palette transitions.** Green creeps into the trees as you cross the first forest. Later, the sky over the eagle’s back fades from blue to peach.
@@ -48,7 +50,7 @@ I found this little chap’s hopping animation in the original Golden Axe ROM. A
 
 ### Controls and difficulty
 
-Press a key or any face button on a connected gamepad to start. At the skull, move left or right to rotate the heroes and up or down to choose Easy, Arcade, or Hard, then press Attack to confirm both. Arcade is the default. Easy gives four health bars, reduces enemy health by 25%, and prevents camp thieves from stealing your potions. Arcade and Hard give three health bars. Hard increases enemy health by 25%. Difficulty is included in saved games.
+Press a key or any face button on a connected gamepad to start. On the fighter selection screen, move left or right to choose a hero and up or down to choose Easy, Arcade, or Hard, then press Attack to confirm both. Arcade is the default. Easy gives four health bars, reduces enemy health by 25%, and prevents camp thieves from stealing your potions. Arcade and Hard give three health bars. Hard increases enemy health by 25%. Difficulty is included in saved games.
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
@@ -95,7 +97,7 @@ You’ll need to host it yourself. If you have Docker, download or clone this re
 docker compose up -d --build
 ```
 
-Open [localhost:8088](http://localhost:8088/), click **Play solo**, then press **S** at the title screen. On a touchscreen, tap **Attack**.
+Open [localhost:8088](http://localhost:8088/), select **Play solo**, choose a portrait and difficulty, then select **Start adventure**. You can also use the arrow keys and **S** to confirm. Press **Attack** to advance the opening dialogue.
 
 - Use the keyboard controls above, the on-screen buttons or a standard gamepad. Gamepads need localhost or HTTPS.
 - Use **Fullscreen** to fill the screen and **CRT** or **F2** to toggle scanlines.

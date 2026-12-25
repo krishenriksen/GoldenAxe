@@ -62,6 +62,8 @@ internal sealed class Game
 
     private readonly ArcadeData m_data;
     private readonly Random m_random;
+    private readonly List<BloodSplash> m_blood = [];
+    internal IReadOnlyList<BloodSplash> Blood => m_blood;
     private readonly List<HitFragment> m_hitFragments = [];
     internal IReadOnlyList<HitFragment> HitFragments => m_hitFragments;
     private readonly List<DustPuff> m_landingDust = [];
@@ -326,6 +328,7 @@ internal sealed class Game
         // The camp has its own clock; a previous respawn must not hide the sleeping hero.
         foreach (var player in Players) player.RespawnTick = -1;
         m_hitFragments.Clear();
+        m_blood.Clear();
         m_landingDust.Clear();
         m_lightningTrail.Clear();
         m_dragonSmoke.Clear();
@@ -442,6 +445,7 @@ internal sealed class Game
             return;
         }
         TickCount++;
+        m_blood.RemoveAll(s => TickCount - s.Tick >= s.Lifetime);
         m_hitFragments.RemoveAll(fragment => TickCount - fragment.Tick >= fragment.Lifetime);
         if (Opening != null)
         {
@@ -2275,7 +2279,7 @@ internal sealed class Game
         if (actor.Animation.Index == attack[2] && actor.Struck.Add(victim.Id))
         {
             ScatterHitFragments(actor, victim, attack);
-            Damage(victim, attack[1]);
+            Damage(victim, attack[1], actor.Facing);
             EmitSound(ArcadeSound.SoldierHeavyRecoil, victim);
             victim.Flash = 3;
             actor.Knees++;
@@ -2319,7 +2323,7 @@ internal sealed class Game
             victim.X = actor.X + actor.Facing * 12;
             victim.Y = actor.Y - 48;
             victim.Facing = -actor.Facing;
-            Damage(victim, m_data.Attacks[actor.Character.Throw][1]);
+            Damage(victim, m_data.Attacks[actor.Character.Throw][1], actor.Facing);
             victim.Vx = actor.Facing * 3;
             victim.Vy = -2;
             victim.Hits = 0;
@@ -2515,7 +2519,7 @@ internal sealed class Game
             return;
         }
         ReleaseGrab(target);
-        Damage(target, damage);
+        Damage(target, damage, source.X < target.X ? 1 : -1);
         if (target.Kind == ActorKind.Skeleton && (reaction is 1 or 2 || knock || target.Health == 0 || target.Hits >= 2))
             EmitSound(ArcadeSound.SkeletonHit, target);
         else if (target.IsHero && reaction == 12 && target.Y >= Ground(target.X, target.Z))
@@ -2565,10 +2569,18 @@ internal sealed class Game
         }
     }
 
-    private void Damage(Fighter target, int damage)
+    private void Bleed(Fighter enemy, int direction, bool pool = false)
+    {
+        if (!enemy.IsEnemy || enemy.Kind == ActorKind.Skeleton) return;
+        if (m_blood.Count == BloodSplash.Limit) m_blood.RemoveAt(0);
+        m_blood.Add(new BloodSplash(this, enemy, direction, enemy.Health == 0, pool));
+    }
+
+    private void Damage(Fighter target, int damage, int direction = 0)
     {
         var wasAlive = target.Health > 0;
         target.Health = Math.Max(0, target.Health - damage);
+        if (wasAlive && damage > 0 && direction != 0) Bleed(target, direction);
         if (!wasAlive || target.Health > 0 || target.Kind != ActorKind.DeathAdder || AreaIndex != ArcadeData.AreaCount - 1)
             return;
 
@@ -2673,6 +2685,7 @@ internal sealed class Game
                 actor.SetState(FighterState.Gone);
             else if (actor.IsEnemy)
             {
+                Bleed(actor, 0, pool: true);
                 actor.Flash = actor.Invulnerable = 0;
                 if (actor.Kind == ActorKind.DeathAdder && AreaIndex == ArcadeData.AreaCount - 1)
                 {

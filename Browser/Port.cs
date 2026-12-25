@@ -19,7 +19,7 @@ internal static partial class Port
         Directory.CreateDirectory(Path.GetDirectoryName(SaveGameStore.DefaultFile)!);
         if (save.Length > 0) File.WriteAllText(SaveGameStore.DefaultFile, save);
         if (hero.Length > 0) File.WriteAllText(Path.Combine(Path.GetDirectoryName(SaveGameStore.DefaultFile)!, "hero.txt"), hero);
-        game = new Campaign(true);
+        game = new Campaign(true, browser: true);
     }
     [JSExport]
     public static void Input(string name, bool down)
@@ -28,6 +28,52 @@ internal static partial class Port
         if (name == "F5" && down && File.Exists(SaveGameStore.DefaultFile))
             Store("save", File.ReadAllText(SaveGameStore.DefaultFile));
     }
+    [JSExport] public static void Solo(int hero, int difficulty)
+    {
+        game.StartSolo(hero, difficulty);
+        Store("hero", hero.ToString());
+    }
+
+    // One contiguous snapshot per displayed frame. The network simulation never reads it.
+    static readonly int[] view = GC.AllocateArray<int>(36, pinned: true);
+    [JSExport] public static unsafe int Presentation()
+    {
+        var scene = game.CurrentGame;
+        var art = game.Painting;
+        view[0] = game.AtTitle ? -1 : game.ShowingMap ? 0 : scene.Players.Length;
+        view[1] = scene.Lives;
+        view[2] = scene.AreaIndex * 2 + (scene.IsCamp ? 2 : 1);
+        view[3] = scene.Opening == null ? scene.HudOpacity : 0;
+        view[4] = scene.HeroHealthLimit;
+        view[5] = scene.Opening?.ShowingDialogue == true ? 1 : 0;
+        foreach (var actor in scene.Players)
+        {
+            var i = 6 + actor.PlayerIndex * 4;
+            view[i] = Array.IndexOf(HeroDefinition.All, actor.Character);
+            view[i+1] = actor.Health;
+            view[i+2] = actor.Potions;
+            view[i+3] = actor.Character.PotionCapacity;
+        }
+        view[18] = art?.Count ?? 0;
+        if (art != null)
+        {
+            view[19] = art.Night ? 1 : 0;
+            for (int i = 0; i < art.Count; i++)
+            {
+                var panel = art.Panels[i];
+                var j = 20 + i * 7;
+                view[j] = panel.Art;
+                view[j+1] = panel.X + art.ShiftX;
+                view[j+2] = panel.Y + art.ShiftY;
+                view[j+3] = panel.Width;
+                view[j+4] = panel.Height;
+                view[j+5] = panel.Horizon;
+                view[j+6] = PaintedStage.Skyline[panel.Art];
+            }
+        }
+        fixed (int* p = view) return (int)p;
+    }
+    [JSExport] public static string Dialogue() => string.Join(" ", game.CurrentGame.Opening.DialogueLines);
     [JSExport]
     public static void Online(int hero, int partner, int third, int difficulty, int seed) =>
         game.StartOnline(hero, partner, difficulty, seed, third);

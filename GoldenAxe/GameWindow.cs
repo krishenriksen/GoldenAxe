@@ -16,6 +16,7 @@ internal sealed class GameWindow : Window
     private readonly Action<TimeSpan> m_draw;
     private long m_lastTick;
     private readonly int[] m_frame = new int[ArcadeData.WideWidth * ArcadeData.Height];
+    private readonly MenuArtwork m_menu = new();
     private readonly CrtDisplay m_image = new();
     private bool m_displayKeyHeld;
     private readonly GameBackdrop m_backdrop = new();
@@ -43,7 +44,7 @@ internal sealed class GameWindow : Window
         MinHeight = ArcadeData.Height;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brushes.Black;
-        Content = new Grid { ClipToBounds = true, Children = { m_backdrop, m_image, m_padNotice } };
+        Content = new Grid { ClipToBounds = true, Children = { m_backdrop, m_image, m_menu, m_padNotice } };
         PropertyChanged += (_, change) =>
         {
             if (change.Property == WindowStateProperty)
@@ -75,6 +76,7 @@ internal sealed class GameWindow : Window
             m_clock.Stop();
             m_gamepad?.Dispose();
             m_campaign.Dispose();
+            m_menu.Dispose();
             m_image.Dispose();
             m_backdrop.Dispose();
             m_hiddenCursor.Dispose();
@@ -146,6 +148,8 @@ internal sealed class GameWindow : Window
             m_padNotice.IsVisible = m_noticeTime > 0;
         }
         m_campaign.Update(elapsed);
+        m_menu.Update(m_campaign);
+        if (m_menu.IsVisible) return;
         m_campaign.CopyFrame(m_frame);
         m_image.Update(m_frame, ClientSize, RenderScaling);
         m_backdrop.Update(m_frame, ClientSize);
