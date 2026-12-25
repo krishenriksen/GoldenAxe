@@ -10,17 +10,17 @@ Play **21 stages** solo or with **two or three players** in separate browsers. T
 
 ## Play in a browser
 
-The `visual-overhaul` branch is browser-only. It includes a WebAssembly game client and a co-op server. One person hosts the game. Everyone else just needs a browser and the server address.
+Golden Axe runs in the browser. The repository includes a WebAssembly game client and a co-op server. One person hosts the game. Everyone else just needs a browser and the server address.
 
 With Git and Docker Compose installed, start a fresh copy with these commands.
 
 ```sh
-git clone --branch visual-overhaul https://github.com/krishenriksen/GoldenAxe.git
+git clone https://github.com/krishenriksen/GoldenAxe.git
 cd GoldenAxe
 docker compose up -d --build
 ```
 
-Already on this branch? Run only the last command from the project folder. Open [localhost:8088](http://localhost:8088/) when the build finishes. To stop the server, run `docker compose down`.
+Already have a current checkout? Run only the last command from the project folder. Open [localhost:8088](http://localhost:8088/) when the build finishes. To stop the server, run `docker compose down`.
 
 Select **Play solo** and let the opening seal fade. Press **S** at the title, use **Left / Right** to rotate the heroes, choose difficulty with **Up / Down**, then press **S** to confirm. Press **S** again to advance dialogue or a story map.
 
