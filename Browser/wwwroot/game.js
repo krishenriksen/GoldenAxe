@@ -1,7 +1,7 @@
 import {ready,present} from './presentation.js';
 const $=s=>document.querySelector(s), play=$('#play'), screenBox=$('#screen');
 const ctx=$('#action').getContext('2d');
-let viewWidth,resizeTimer;
+let viewWidth,viewDensity,resizeTimer;
 function fitView(){
   const {canvas}=ctx;
   const touch=$('#touch');
@@ -11,15 +11,21 @@ function fitView(){
   // Keep the 224-pixel vertical scale. Wider windows reveal more scenery.
   viewWidth=game.Resize(2*Math.ceil(window.innerWidth*224/height/2));
   if(canvas.width!==viewWidth*2)canvas.width=viewWidth*2;
-  const scale=Math.min(5,Math.max(2,Math.ceil(window.innerWidth*(window.devicePixelRatio||1)/viewWidth)));
+  viewDensity=window.devicePixelRatio || 1;
+  const scale=Math.min(5,Math.max(2,Math.ceil(window.innerWidth*viewDensity/viewWidth)));
   const background=$('#landscape');
   if(background.width!==viewWidth*scale || background.height!==224*scale){
     background.width=viewWidth*scale;
     background.height=224*scale;
-    $('#detail').width=background.width;
-    $('#detail').height=background.height;
   }
   screenBox.style.aspectRatio=viewWidth+'/224';
+  // Avoid a second resampling pass at fractional zoom and Retina resolutions.
+  // Limit the full-screen transparent layer to approximately one 4K frame.
+  const detail=$('#detail'), box=screenBox.getBoundingClientRect();
+  const density=Math.min(viewDensity,Math.sqrt(8388608/(box.width*box.height)));
+  const w=Math.round(box.width*density),h=Math.round(box.height*density);
+  if(detail.width!==w)detail.width=w;
+  if(detail.height!==h)detail.height=h;
 }
 function scheduleFit(){
   clearTimeout(resizeTimer);
@@ -223,6 +229,8 @@ function draw(now){
   if(!running)return;
   try{
     if(!last||now-last>=15){
+      // Moving between displays may change pixel density without a resize.
+      if(viewDensity!==(window.devicePixelRatio || 1))fitView();
       poll();
       let ptr;
       if(online){

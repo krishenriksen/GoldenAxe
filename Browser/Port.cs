@@ -39,6 +39,12 @@ internal static partial class Port
         view[0] = (int)card;
         view[3] = 0;
         view[1] = (int)Math.Round(opacity * 255);
+        if (game.Parchment is { } map)
+        {
+            view[2] = game.MapIndex;
+            map.WritePresentation(view.AsSpan(3));
+            fixed (int* p = view) return (int)p;
+        }
         view[2] = (int)Math.Round(AnimatedTitle.SubtitleOpacity(game.TitleTick) * 255);
         if (game.Selection is { } selection)
         {

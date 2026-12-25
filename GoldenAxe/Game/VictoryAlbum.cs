@@ -113,7 +113,10 @@ internal sealed class VictoryAlbum
                 if (u < 0 || v < 0 || u >= 102 || v >= 89) continue;
                 if (u >= 100 || v >= 86)
                 {
-                    m_frame[index] = ArcadeMapRecording.FadePixel(m_frame[index], 182);
+                    // A translucent cast shadow lets the HD parchment show through.
+                    var alpha = (int)((uint)m_frame[index] >> 24);
+                    m_frame[index] = alpha < 255 ? (74 + alpha * 182 / 256) << 24 :
+                        ArcadeMapRecording.FadePixel(m_frame[index], 182);
                     continue;
                 }
                 int grain = (u * 73 ^ v * 127 ^ u * v * 13 ^ count * 23) % 11;

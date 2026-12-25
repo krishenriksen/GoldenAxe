@@ -286,6 +286,13 @@ public class PixelScreenData
         m_hasBgraFrame = true;
     }
 
+    internal void ClearBgraFrame()
+    {
+        m_bgraFrame ??= new int[Pixels.Length];
+        Array.Clear(m_bgraFrame);
+        m_hasBgraFrame = true;
+    }
+
     internal void SetBgraFrame(ReadOnlySpan<int> pixels)
     {
         if (pixels.Length != Pixels.Length)

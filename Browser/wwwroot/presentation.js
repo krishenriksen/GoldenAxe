@@ -2,6 +2,9 @@
 // Composite at display resolution so the backdrop never goes through the sprite palette.
 import {drawHud,drawActors,measurePoses} from './detail.js';
 import {drawSurf} from './surf.js';
+import {parchment} from './parchment.js';
+const paper=new Image();
+paper.src='art/parchment.jpg';
 const [quay,ledge,village,eagle,harbor,camps]=['quay','map0','early','late','harbor','camps'].map(file=>{
   const img=new Image();
   img.src='art/'+file+'.jpg';
@@ -17,7 +20,7 @@ const images = [
   img.src = 'art/' + name;
   return img;
 });
-export const ready = Promise.all([...images,quay,ledge,village,eagle,harbor,camps].map(img => img.decode())).then(()=>measurePoses(images.slice(7)));
+export const ready = Promise.all([...images,quay,ledge,village,eagle,harbor,camps,paper].map(img => img.decode())).then(()=>measurePoses(images.slice(7)));
 const background=document.getElementById('landscape').getContext('2d',{alpha:false});
 let lastPainting = '', raster, pixels;
 
@@ -105,18 +108,20 @@ export function present(ctx, game, runtime, src, width){
   const ptr=game.Presentation();
   const view=new Int32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,72+128*10);
   const card=view[0], opacity=view[1]/255;
-  const key=(card?view.subarray(0,18):view.subarray(7,34)).join()+':'+background.canvas.width+':'+background.canvas.height;
+  const map=card===4;
+  const key=card+':'+(card?view.subarray(0,map?4:18):view.subarray(7,34)).join()+':'+background.canvas.width+':'+background.canvas.height;
   if(key!==lastPainting){
     // Fade the original orbiting letters away once the HD wordmark is in place.
-    ctx.canvas.style.opacity=card===2 ? 1-opacity : card ? 0 : 1;
-    background.canvas.style.opacity=card===1 || card===3 ? opacity : 1;
-    if(card)menu(background,view,width);
+    ctx.canvas.style.opacity=map ? opacity : card===2 ? 1-opacity : card ? 0 : 1;
+    background.canvas.style.opacity=map || card===1 || card===3 ? opacity : 1;
+    if(map)parchment(background,paper,view,width);
+    else if(card)menu(background,view,width);
     else landscape(background,view,width);
     lastPainting=key;
   }
-  if(!card || (card===2 && opacity<1))contours(ctx,src,width,224);
+  if(!card || map || (card===2 && opacity<1))contours(ctx,src,width,224);
   const scale=detail.canvas.width/width;
-  detail.setTransform(scale,0,0,scale,0,0);
+  detail.setTransform(scale,0,0,detail.canvas.height/224,0,0);
   detail.clearRect(0,0,width,224);
   if(!card){
     if(view[7])drawReflections(detail,view,width);

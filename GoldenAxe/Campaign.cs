@@ -154,7 +154,10 @@ internal sealed class Campaign : IDisposable
         [Key.Left, Key.Right, Key.Up, Key.Down, Key.S, Key.LeftShift, Key.D, Key.A, Key.P];
     internal bool OnlineFinished { get; private set; }
 
-    internal enum Card { None, Intro, Title, Select }
+    internal enum Card { None, Intro, Title, Select, Map }
+
+    internal ArcadeParchment Parchment => m_browser ? m_map as ArcadeParchment : null;
+    internal int MapIndex => m_data.AreaIndex;
 
     internal HeroSelection Selection => m_selection;
     internal int TitleTick => (int)(m_titleSeconds.GetValueOrDefault() * 60);
@@ -165,6 +168,7 @@ internal sealed class Campaign : IDisposable
     {
         get
         {
+            if (Parchment is { } map) return (Card.Map, map.Opacity * (ShowingAlbum ? AlbumBrightness : 1));
             if (m_introTicks > 0) return (Card.Intro, IntroBrightness);
             if (m_selection != null) return (Card.Select, m_selection.Brightness);
             if (m_titleSeconds.HasValue && m_animatedTitle != null)
@@ -366,8 +370,15 @@ internal sealed class Campaign : IDisposable
         if (m_map != null)
         {
             pixels.OutputColorCurve = null;
-            m_map.Draw(pixels, null, ShowingAlbum ? Math.Min(6, m_mapSeconds) : m_mapSeconds);
-            if (ShowingAlbum) m_album.Draw(pixels, m_mapSeconds, AlbumBrightness);
+            var elapsed = ShowingAlbum ? Math.Min(6, m_mapSeconds) : m_mapSeconds;
+            if (Parchment is { } map)
+            {
+                // Only photos and the pause overlay go on the browser's action layer.
+                map.SetTime(elapsed);
+                pixels.ClearBgraFrame();
+            }
+            else m_map.Draw(pixels, null, elapsed);
+            if (ShowingAlbum) m_album.Draw(pixels, m_mapSeconds, Parchment == null ? AlbumBrightness : 1);
             return;
         }
 

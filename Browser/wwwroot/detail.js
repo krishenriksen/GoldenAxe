@@ -40,8 +40,53 @@ export function measurePoses(images){
   });
 }
 
+// Small frames (especially distant riders and attacks) can be enlarged several
+// times on a high-density screen. Cache a sharper 2x copy on first use. Never
+// sample adjacent cells or pull transparent black into a face or a weapon.
+const enlarged=new Map();
+let cachedPixels=0;
+const pixelBudget=4*1024*1024;
+function sharpen(image,src){
+  if(enlarged.has(src)){
+    const copy=enlarged.get(src);
+    enlarged.delete(src);enlarged.set(src,copy);
+    return copy;
+  }
+  const copy=document.createElement('canvas');
+  const w=copy.width=src.w*2,h=copy.height=src.h*2;
+  const brush=copy.getContext('2d',{willReadFrequently:true});
+  brush.imageSmoothingQuality='high';
+  brush.drawImage(image,src.x,src.y,src.w,src.h,0,0,w,h);
+  const frame=brush.getImageData(0,0,w,h), result=frame.data;
+  const p=result.slice(), stride=w*8;
+  for(let y=2;y<h-2;y++){
+    for(let x=2,i=(y*w+2)*4;x<w-2;x++,i+=4){
+      if(p[i+3]<32)continue;
+      const alpha=i+3;
+      const a=p[alpha-8],b=p[alpha+8],c=p[alpha-stride],d=p[alpha+stride];
+      const weight=a+b+c+d;
+      if(!weight)continue;
+      result[alpha]+=Math.max(-18,Math.min(18,(p[alpha]-weight/4)*.45));
+      for(let j=i;j<i+3;j++){
+        const blur=(p[j-8]*a+p[j+8]*b+p[j-stride]*c+p[j+stride]*d)/weight;
+        result[j]+=Math.max(-25,Math.min(25,(p[j]-blur)*.68));
+      }
+    }
+  }
+  brush.putImageData(frame,0,0);
+  enlarged.set(src,copy);
+  cachedPixels+=w*h;
+  while(cachedPixels>pixelBudget){
+    const [old,canvas]=enlarged.entries().next().value;
+    cachedPixels-=canvas.width*canvas.height;
+    enlarged.delete(old);
+  }
+  return copy;
+}
+
 export function drawActors(ctx,v,width,heap){
   const mask=v[71]>>>0;
+  const sx=ctx.canvas.width/width,sy=ctx.canvas.height/224;
   for(let n=1;n<=v[70];n++){
     const j=72+(n-1)*10;
     const sheet=v[j],row=v[j+1],col=v[j+2],dir=v[j+7];
@@ -49,6 +94,7 @@ export function drawActors(ctx,v,width,heap){
     const src=atlas?.cells[row*atlas.columns+col];
     const x=v[j+3]+v[j+5]/2, y=v[j+4], h=v[j+6];
     // Limit horizontal distortion when the painted weapon differs from the original.
+    const actor=src && (sheet<17 || sheet===19);
     const natural=src && sheet<17?src.w*h/src.h:v[j+5];
     const w=Math.min(natural*1.14,Math.max(natural*.88,v[j+5]));
     if(x+w/2<=0 || x-w/2>=width)continue;
@@ -113,7 +159,17 @@ export function drawActors(ctx,v,width,heap){
     else if(flags&1)filters.push('brightness(1.6)');
     if(filters.length)ctx.filter=filters.join(' ');
     if(flags&16){ctx.translate(0,-h);ctx.scale(1,-1)}
-    ctx.drawImage(atlas.image,src.x,src.y,src.w,src.h,-w/2,-h,w,h);
+    if(actor){
+      // Round the destination rectangle in device pixels. Keep the same
+      // sampling phase as the character walks, even at non-integer zoom.
+      const dx=(Math.round((x-dir*w/2)*sx)/sx-x)*dir;
+      const dw=Math.round(w*sx)/sx,dh=Math.round(h*sy)/sy;
+      const dy=flags&16 ? y-h-Math.round(y*sy)/sy : Math.round(y*sy)/sy-y-dh;
+      ctx.imageSmoothingQuality='high';
+      if(w*sx>src.w*1.1 || h*sy>src.h*1.1)
+        ctx.drawImage(sharpen(atlas.image,src),dx,dy,dw,dh);
+      else ctx.drawImage(atlas.image,src.x,src.y,src.w,src.h,dx,dy,dw,dh);
+    }else ctx.drawImage(atlas.image,src.x,src.y,src.w,src.h,-w/2,-h,w,h);
     ctx.restore();
   }
 }

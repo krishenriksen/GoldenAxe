@@ -23,7 +23,7 @@ The browser draws the stage, magic tiers, bottles, health segments, lives and po
 - **Smoother palette transitions.** Green creeps into the trees as you cross the first forest. Later, the sky over the eagle’s back fades from blue to peach.
 - **Full-campaign autoplay.** Leave the title running and watch the hero break out of a crowd, pick a moment to spend potions and take on Death Adder.
 - **A little company at camp.** While the thieves make off with your potions, a frog goes hopping past the sleeping party.
-- **Widescreen gameplay** shows 400 × 224 pixels on desktop. In the browser, gameplay fills the window width and shows at least 25% more horizontal scenery than the arcade view. On wider displays, the camera reveals more of the map while preserving sprite proportions. Title art and story maps stay centered at 320 × 224.
+- **Widescreen gameplay** shows 400 × 224 pixels on desktop. In the browser, gameplay fills the window width and shows at least 25% more horizontal scenery than the arcade view. On wider displays, the camera reveals more of the map while preserving sprite proportions. Title art and story maps retain the centered 320 × 224 layout. The browser redraws all four story maps and the victory parchment in HD.
 - **Online co-op** lets two or three players share the campaign from separate browsers with a room code.
 - **A gentler camera** follows the action over ledges and bridges.
 - **A glint on the water** catches the swell beneath Turtle Village.
