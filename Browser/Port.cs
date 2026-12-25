@@ -28,32 +28,33 @@ internal static partial class Port
         if (name == "F5" && down && File.Exists(SaveGameStore.DefaultFile))
             Store("save", File.ReadAllText(SaveGameStore.DefaultFile));
     }
-    [JSExport] public static void Solo(int hero, int difficulty)
-    {
-        game.StartSolo(hero, difficulty);
-        Store("hero", hero.ToString());
-    }
 
-    // One contiguous snapshot per displayed frame. The network simulation never reads it.
-    static readonly int[] view = GC.AllocateArray<int>(36, pinned: true);
+    // Card, opacity and subtitle/difficulty, followed by three back-to-front figures.
+    // Slots 18..33 describe the painting, 34..69 the HUD, and 70 onward the actor list.
+    static readonly int[] view = GC.AllocateArray<int>(72 + FighterArtwork.Limit * 10, pinned: true);
     [JSExport] public static unsafe int Presentation()
     {
-        var scene = game.CurrentGame;
-        var art = game.Painting;
-        view[0] = game.AtTitle ? -1 : game.ShowingMap ? 0 : scene.Players.Length;
-        view[1] = scene.Lives;
-        view[2] = scene.AreaIndex * 2 + (scene.IsCamp ? 2 : 1);
-        view[3] = scene.Opening == null ? scene.HudOpacity : 0;
-        view[4] = scene.HeroHealthLimit;
-        view[5] = scene.Opening?.ShowingDialogue == true ? 1 : 0;
-        foreach (var actor in scene.Players)
+        var (card, opacity) = game.Artwork;
+        view[0] = (int)card;
+        view[1] = (int)Math.Round(opacity * 255);
+        view[2] = (int)Math.Round(AnimatedTitle.SubtitleOpacity(game.TitleTick) * 255);
+        if (game.Selection is { } selection)
         {
-            var i = 6 + actor.PlayerIndex * 4;
-            view[i] = Array.IndexOf(HeroDefinition.All, actor.Character);
-            view[i+1] = actor.Health;
-            view[i+2] = actor.Potions;
-            view[i+3] = actor.Character.PotionCapacity;
+            view[2] = selection.Demo ? -1 : (int)selection.Difficulty;
+            Span<HeroSelection.Figure> figures = stackalloc HeroSelection.Figure[3];
+            selection.Project(figures);
+            for (int i = 0; i < figures.Length; i++)
+            {
+                var figure = figures[i];
+                var j = 3 + i * 5;
+                view[j] = figure.Hero;
+                view[j+1] = (int)Math.Round(figure.X * 100);
+                view[j+2] = (int)Math.Round(figure.Feet * 100);
+                view[j+3] = (int)Math.Round(figure.Scale * 1000);
+                view[j+4] = figure.Opacity;
+            }
         }
+        var art = game.Painting;
         view[18] = art?.Count ?? 0;
         if (art != null)
         {
@@ -71,9 +72,47 @@ internal static partial class Port
                 view[j+6] = PaintedStage.Skyline[panel.Art];
             }
         }
+        var scene = game.DisplayGame;
+        view[34] = scene != null && scene.Opening == null ? scene.HudOpacity : 0;
+        view[70] = scene == null ? 0 : game.Poses.Count;
+        if (scene != null)
+        {
+            view[35] = scene.AreaIndex * 2 + (scene.IsCamp ? 2 : 1);
+            view[36] = scene.Lives;
+            view[37] = scene.HeroHealthSlots;
+            view[38] = scene.Players.Length;
+            view[39] = scene.TickCount;
+            foreach (var actor in scene.Players)
+            {
+                int j = 40 + actor.PlayerIndex * 10;
+                view[j] = Array.IndexOf(HeroDefinition.All, actor.Character);
+                view[j+1] = actor.Health * 100 / Game.HealthPerSlot;
+                view[j+2] = actor.Potions;
+                view[j+3] = ArcadeRenderer.MeterLeft(scene, actor.PlayerIndex);
+                view[j+4] = actor.Character.MagicLevels;
+                // The first tier always starts with one bottle.
+                for (int level = 1; level < actor.Character.MagicLevels; level++)
+                    view[j+4+level] = actor.Character.MagicThresholds[level];
+            }
+            fixed (byte* mask = game.PoseDepth) view[71] = (int)mask;
+            for (int i = 0; i < game.Poses.Count; i++)
+            {
+                var pose = game.Poses[i];
+                int j = 72 + i * 10;
+                view[j] = pose.Art.Sheet;
+                view[j+1] = pose.Art.Row;
+                view[j+2] = pose.Art.Column;
+                view[j+3] = pose.Bounds.X;
+                view[j+4] = pose.Bounds.Bottom;
+                view[j+5] = pose.Bounds.Width;
+                view[j+6] = pose.Bounds.Height;
+                view[j+7] = pose.Facing;
+                view[j+8] = pose.Opacity;
+                view[j+9] = (pose.Flash ? 1 : 0) | (pose.Grounded ? 2 : 0);
+            }
+        }
         fixed (int* p = view) return (int)p;
     }
-    [JSExport] public static string Dialogue() => string.Join(" ", game.CurrentGame.Opening.DialogueLines);
     [JSExport]
     public static void Online(int hero, int partner, int third, int difficulty, int seed) =>
         game.StartOnline(hero, partner, difficulty, seed, third);

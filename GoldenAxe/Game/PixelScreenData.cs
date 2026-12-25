@@ -21,6 +21,18 @@ namespace GoldenAxe;
 public class PixelScreenData
 {
     internal PaintedStage Painting { get; set; }
+
+    // Later sprite writes (weapons, blood, foreground tiles and dialogue) must still
+    // cover the HD actors below them. Zero means no display pose was behind the pixel.
+    internal byte[] PoseDepth { get; private set; }
+    private byte m_pose;
+    private byte[] m_shiftedDepth;
+    internal void MarkPose(int index)
+    {
+        PoseDepth ??= GC.AllocateArray<byte>(Pixels.Length, pinned: true);
+        m_pose = (byte)index;
+    }
+
     private SurfaceLight[] m_surfaces;
     private int m_surfaceFade;
     private byte[] m_shade;
@@ -76,6 +88,8 @@ public class PixelScreenData
         m_hasBgraFrame = false;
         m_surfaceFade = 0;
         Painting = null;
+        if (m_pose != 0) Array.Clear(PoseDepth);
+        m_pose = 0;
         OutputColorCurve = null;
         Array.Fill(Pixels, colorIndex);
         if (m_shade != null)
@@ -248,16 +262,24 @@ public class PixelScreenData
         var left = Math.Max(0, shiftX);
         var right = Math.Max(0, -shiftX);
         var count = Width - left - right;
+        if (m_pose != 0)
+        {
+            m_shiftedDepth ??= GC.AllocateArray<byte>(Pixels.Length, pinned: true);
+            Array.Clear(m_shiftedDepth);
+        }
         for (var y = 0; y < Height; y++)
         {
             // Extend the edge pixels rather than exposing black strips during a small shake.
             var sourceY = Math.Clamp(y - dy, 0, Height - 1);
+            if (m_pose != 0)
+                Array.Copy(PoseDepth, sourceY * Width + right, m_shiftedDepth, y * Width + left, count);
             var source = m_sceneSnapshot.AsSpan(sourceY * Width, Width);
             var destination = m_bgraFrame.AsSpan(y * Width, Width);
             destination[..left].Fill(source[0]);
             source.Slice(right, count).CopyTo(destination.Slice(left, count));
             destination[(left + count)..].Fill(source[^1]);
         }
+        if (m_pose != 0) (PoseDepth, m_shiftedDepth) = (m_shiftedDepth, PoseDepth);
         m_hasBgraFrame = true;
     }
 
@@ -394,6 +416,7 @@ public class PixelScreenData
         else if (m_translucent != null)
             m_translucent[offset] = default;
 
+        if (m_pose != 0) PoseDepth[offset] = m_pose;
         Pixels[offset] = colorIndex;
         if (m_surfaceFade != 0)
             m_surfaces[offset] = default;

@@ -21,6 +21,12 @@ internal sealed class AnimatedTitle
     private const int EmblemGlintStart = FadeStart + FadeTicks + 24;
     private const int WordmarkGlintStart = EmblemGlintStart + 78;
     private const int SubtitleStart = 650, SubtitleGlintStart = WordmarkGlintStart + 64;
+    // Retain the orbiting letters, then dissolve into the restored still.
+    internal static double ArtworkOpacity(int elapsed) =>
+        Math.Clamp((elapsed + FirstTick - FadeStart - FadeTicks) / 20.0, 0, 1);
+    internal static double SubtitleOpacity(int elapsed) =>
+        Math.Clamp((elapsed + FirstTick - SubtitleStart) / 90.0, 0, 1);
+
     private static readonly string[] s_revisited =
     [
         "#######   ########  ###  ###  ###   #######  ###  ########  ########  ######  ",

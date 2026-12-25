@@ -28,6 +28,8 @@ internal sealed class PaintedStage
     private readonly int m_area;
     private (int X, int Y, bool Camp)? m_last;
     private readonly SKColor[][] m_sources = new SKColor[2][];
+    private SKColor[] m_road;
+    private int m_roadWidth;
     private readonly int[] m_stride = new int[2];
     public StagePanel[] Panels { get; }
     public int Count { get; private set; }
@@ -76,6 +78,16 @@ internal sealed class PaintedStage
             using var bitmap = SKBitmap.Decode(path);
             m_stride[index] = bitmap.Width;
             m_sources[index] = bitmap.Pixels;
+            if (index == 0)
+            {
+                var road = Path.Combine(ArcadeData.AssetDirectory, "Art", "ground.jpg");
+                if (File.Exists(road))
+                {
+                    using var stones = SKBitmap.Decode(road);
+                    m_roadWidth = stones.Width;
+                    m_road = stones.Pixels;
+                }
+            }
         }
         Panels[Count++] = p;
         for (int x = Math.Max(0, p.X); x < Math.Min(m_width, p.X + p.Width); x++)
@@ -97,6 +109,11 @@ internal sealed class PaintedStage
                     ? 2 + dy * (split - 2) / p.Horizon
                     : split + (dy - p.Horizon) * (h - 2 - split) / (p.Height - p.Horizon));
                 var c = m_sources[index][sy * m_stride[index] + sx];
+                if (p.Art == 0 && dy >= p.Horizon && m_road != null)
+                {
+                    int ry = (dy - p.Horizon) * (m_road.Length / m_roadWidth) / (p.Height - p.Horizon);
+                    c = m_road[ry * m_roadWidth + dx * m_roadWidth / p.Width];
+                }
                 m_ink[i] = Night ? c.Red / 3 << 16 | c.Green * 2 / 5 << 8 | c.Blue / 2 : c.Red << 16 | c.Green << 8 | c.Blue;
             }
         }

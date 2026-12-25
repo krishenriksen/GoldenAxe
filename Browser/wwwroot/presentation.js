@@ -1,41 +1,69 @@
 // The mask and the figures come from the same world-space renderer as the desktop game.
 // Composite at display resolution so the backdrop never goes through the sprite palette.
-const images = ['forest', 'realms', 'heroes'].map(name => {
+import {drawHud,drawActors,measurePoses} from './detail.js';
+const detail=document.getElementById('detail').getContext('2d');
+const images = [
+  'forest.jpg', 'realms.jpg', 'intro.jpg', 'title.jpg', 'select.jpg', 'figures.png', 'ground.jpg',
+  'walk.png', 'strikes.png', 'enemies.png', 'combos.png', 'recovery.png', 'running.png', 'special.png', 'throws.png'
+].map(name => {
   const img = new Image();
-  img.src = 'art/' + name + '.jpg';
+  img.src = 'art/' + name;
   return img;
 });
-export const ready = Promise.all(images.map(img => img.decode()));
+export const ready = Promise.all(images.map(img => img.decode())).then(()=>measurePoses(images.slice(7)));
 const background=document.getElementById('landscape').getContext('2d',{alpha:false});
-let lastPainting = '';
-const $ = id => document.getElementById(id);
-let raster, pixels;
-const names = ['Ax Battler', 'Tyris Flare', 'Gilius Thunderhead'];
-let lastHud = '', dialogue = '';
+let lastPainting = '', raster, pixels;
 
-function hud(game, view) {
-  const key = view.subarray(0,18).join();
-  if (key !== lastHud) {
-    lastHud = key;
-    $('hud').hidden = view[0] <= 0 || !view[3];
-    $('hud').style.opacity = view[3]/255;
-    $('stage').textContent = 'Stage ' + view[2] + '   ◆   ' + view[1] + (view[1]===1?' life':' lives');
-    for(let i=0;i<3;i++){
-      const box = $('fighter'+i), j = 6+i*4;
-      box.hidden = i>=view[0];
-      if(box.hidden)continue;
-      box.querySelector('i').style.backgroundPosition = view[j]*50+'% center';
-      box.querySelector('b').textContent = (view[0]>1?'P'+(i+1)+' · ':'')+names[view[j]];
-      box.querySelector('.health').style.width = 100*view[j+1]/view[4]+'%';
-      box.querySelector('.magic').style.width = 100*view[j+2]/view[j+3]+'%';
-      box.querySelector('small').textContent = view[j+2]+' / '+view[j+3];
+// The original cards occupy 320 x 224 units, centered in a wider viewport.
+function menu(ctx,view,width){
+  const scale=ctx.canvas.width/width;
+  ctx.save();
+  ctx.setTransform(scale,0,0,scale,0,0);
+  ctx.fillStyle='black';
+  ctx.fillRect(0,0,width,224);
+  ctx.translate((width-320)/2,0);
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(images[1+view[0]],0,0,320,224);
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.lineJoin='round';
+  ctx.lineWidth=1.6;
+  ctx.strokeStyle='#170f0b';
+  function label(text,x,y,color='#ffe8b6'){
+    ctx.fillStyle=color;
+    ctx.strokeText(text,x,y);
+    ctx.fillText(text,x,y);
+  }
+  if(view[0]===2 && view[2]){
+    ctx.globalAlpha=view[2]/255;
+    ctx.font='italic 1000 13px sans-serif';
+    const chrome=ctx.createLinearGradient(0,189,0,201);
+    ['#fff','#58afff','#fff','#1741b6','#8feeff'].forEach((color,i)=>chrome.addColorStop(i/4,color));
+    label('REVISITED',160,195,chrome);
+  }
+  if(view[0]===3){
+    const sheet=images[5], sw=sheet.width/3;
+    for(let i=3;i<18;i+=5){
+      const size=85*view[i+3]/1000, w=size*sw/sheet.height;
+      ctx.globalAlpha=view[i+4]/255;
+      ctx.drawImage(sheet,view[i]*sw,0,sw,sheet.height,view[i+1]/100-w/2,view[i+2]/100-size,w,size);
+    }
+    ctx.globalAlpha=1;
+    if(view[2]>=0){
+      ctx.font='bold 12px monospace';
+      label('DIFFICULTY',240,87);
+      const gold='#ffdc50';
+      ['EASY','ARCADE','HARD'].forEach((word,row)=>{
+        const y=112+row*22;
+        if(row===view[2])label('>',204,y,gold);
+        label(word,240,y,row===view[2]?gold:undefined);
+      });
+      ctx.font='bold 10px monospace';
+      label('LEFT/RIGHT',72,216);
+      label('UP/DOWN',240,216);
     }
   }
-  const line = view[5] ? game.Dialogue() : '';
-  if(line !== dialogue){
-    $('line').hidden = !line;
-    $('line').textContent = dialogue = line;
-  }
+  ctx.restore();
 }
 
 // Reconstruct diagonal contours before scaling. Don't average opaque sprites with
@@ -68,16 +96,25 @@ function rgba(c){return (c&0xff00ff00)|((c&255)<<16)|((c>>>16)&255)}
 
 export function present(ctx, game, runtime, src, width){
   const ptr=game.Presentation();
-  const view=new Int32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,36);
-  if(view[0]<0)return false;
-  hud(game,view);
-  const key = view.subarray(18,34).join()+':'+background.canvas.width+':'+background.canvas.height;
+  const view=new Int32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,72+32*10);
+  const card=view[0], opacity=view[1]/255;
+  const key=(card?view.subarray(0,18):view.subarray(18,34)).join()+':'+background.canvas.width+':'+background.canvas.height;
   if(key!==lastPainting){
-    landscape(background,view,width);
+    // Fade the original orbiting letters away once the HD wordmark is in place.
+    ctx.canvas.style.opacity=card===2 ? 1-opacity : card ? 0 : 1;
+    background.canvas.style.opacity=card===1 || card===3 ? opacity : 1;
+    if(card)menu(background,view,width);
+    else landscape(background,view,width);
     lastPainting=key;
   }
-  contours(ctx,src,width,224);
-  return true;
+  if(!card || (card===2 && opacity<1))contours(ctx,src,width,224);
+  const scale=detail.canvas.width/width;
+  detail.setTransform(scale,0,0,scale,0,0);
+  detail.clearRect(0,0,width,224);
+  if(!card){
+    if(view[70])drawActors(detail,view,width,runtime.Module.HEAPU8);
+    if(view[34])drawHud(detail,images[5],view,width);
+  }
 }
 function landscape(ctx,view,width){
   const height=224, scale=ctx.canvas.width/width;
@@ -89,7 +126,8 @@ function landscape(ctx,view,width){
     const sh=Math.floor(img.height/(art===0?1:3)), sy=Math.max(0,art-1)*sh;
     const line=Math.floor(sh*pct/100);
     ctx.drawImage(img,0,sy+2,img.width,line-2,x,y,w,ground+0.25);
-    ctx.drawImage(img,0,sy+line,img.width,sh-line-2,x,y+ground,w,h-ground);
+    if(art===0)ctx.drawImage(images[6],x,y+ground,w,h-ground);
+    else ctx.drawImage(img,0,sy+line,img.width,sh-line-2,x,y+ground,w,h-ground);
   }
   if(view[19] && view[18]){
     ctx.fillStyle='rgba(4,13,38,.78)';ctx.fillRect(0,0,width,height);

@@ -154,23 +154,29 @@ internal sealed class Campaign : IDisposable
         [Key.Left, Key.Right, Key.Up, Key.Down, Key.S, Key.LeftShift, Key.D, Key.A, Key.P];
     internal bool OnlineFinished { get; private set; }
 
-    internal void StartSolo(int hero, int difficulty)
-    {
-        ResetScreens();
-        m_introTicks = 0;
-        m_titleSeconds = null;
-        HeroPreference.Selected = hero;
-        m_difficulty = (Difficulty)difficulty;
-        LoadArea(0);
-        StartGame(hero);
-    }
+    internal enum Card { None, Intro, Title, Select }
 
     internal HeroSelection Selection => m_selection;
-    internal int IntroRemaining => m_introTicks;
-    internal bool AtTitle => m_titleSeconds.HasValue || m_selection != null;
-    internal Game CurrentGame => m_game;
-    internal bool ShowingMap => m_map != null;
+    internal int TitleTick => (int)(m_titleSeconds.GetValueOrDefault() * 60);
+    private double IntroBrightness => Math.Min(1, Math.Min(IntroDurationTicks - m_introTicks, m_introTicks) / (double)IntroFadeTicks);
+
+    // Return the HD layer opacity separately so the arcade animation can play underneath.
+    internal (Card Art, double Opacity) Artwork
+    {
+        get
+        {
+            if (m_introTicks > 0) return (Card.Intro, IntroBrightness);
+            if (m_selection != null) return (Card.Select, m_selection.Brightness);
+            if (m_titleSeconds.HasValue && m_animatedTitle != null)
+                return (Card.Title, AnimatedTitle.ArtworkOpacity(TitleTick));
+            return (Card.None, 0);
+        }
+    }
+
     internal PaintedStage Painting => m_pixels?.Painting;
+    internal Game DisplayGame => m_pixels == m_wide ? m_game : null;
+    internal IReadOnlyList<DisplayPose> Poses => m_renderer.Poses;
+    internal byte[] PoseDepth => m_pixels.PoseDepth;
 
     internal void StartOnline(int hero, int partner, int difficulty, int seed, int third = -1)
     {
@@ -366,8 +372,7 @@ internal sealed class Campaign : IDisposable
 
         if (m_introTicks > 0)
         {
-            var introFade = Math.Min(IntroDurationTicks - m_introTicks, m_introTicks);
-            m_intro.Draw(pixels, m_intro.Palette, Math.Min(1.0, introFade / (double)IntroFadeTicks));
+            m_intro.Draw(pixels, m_intro.Palette, IntroBrightness);
             return;
         }
 

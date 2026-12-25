@@ -6,7 +6,9 @@
 
 As a kid I loved this game, literally spending hours watching people play at the arcade whilst I rationed out my limited money so I could play it myself. Even watching the auto-play was exciting.
 
-This branch adds a painted title screen, fighter portraits and panoramic scenery. The browser composites the artwork at display resolution behind the animated fighters. Ramps, pits, the turtle and the eagle keep their terrain artwork so the visible edges follow the collision map.
+This branch restores the opening seal, gold title emblem and rotating skeleton-hand selector in HD. The original title animation blends into the new painting. The forest has a sunlit stone path and moving shadows that follow each pose.
+
+The browser draws the original stage, magic tiers, bottles, health segments, lives and portraits at display resolution. The three heroes, the opening soldier and the first two enemy types have new artwork for common movements and attacks. Mounts, later enemies and poses without HD artwork use the arcade sprites. Ramps, pits, the turtle and the eagle keep their terrain artwork so the visible edges follow the collision map.
 
 ![Tyris rides a red dragon and fires at an enemy in the forest](img/dragon-ride.webp)
 
@@ -97,7 +99,7 @@ You’ll need to host it yourself. If you have Docker, download or clone this re
 docker compose up -d --build
 ```
 
-Open [localhost:8088](http://localhost:8088/), select **Play solo**, choose a portrait and difficulty, then select **Start adventure**. You can also use the arrow keys and **S** to confirm. Press **Attack** to advance the opening dialogue.
+Open [localhost:8088](http://localhost:8088/), select **Play solo**, wait for the opening seal to fade, then press **S** at the title. Rotate the fighters with **Left / Right**, change difficulty with **Up / Down**, and press **S** to confirm. Press **Attack** to advance the opening dialogue.
 
 - Use the keyboard controls above, the on-screen buttons or a standard gamepad. Gamepads need localhost or HTTPS.
 - Use **Fullscreen** to fill the screen and **CRT** or **F2** to toggle scanlines.

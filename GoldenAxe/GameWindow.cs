@@ -149,7 +149,7 @@ internal sealed class GameWindow : Window
         }
         m_campaign.Update(elapsed);
         m_menu.Update(m_campaign);
-        if (m_menu.IsVisible) return;
+        if (m_menu.IsVisible && m_menu.Opacity == 1) return;
         m_campaign.CopyFrame(m_frame);
         m_image.Update(m_frame, ClientSize, RenderScaling);
         m_backdrop.Update(m_frame, ClientSize);
