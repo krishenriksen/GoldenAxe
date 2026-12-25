@@ -237,6 +237,43 @@ public class RiftCampaignTests
     }
 
     [Test]
+    public void DemoPlaysAllStagesAndReturnsToTheTitle()
+    {
+        using var campaign = new Campaign();
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(Campaign);
+        var advance = type.GetMethod("UpdateScene", hidden)!.CreateDelegate<Action<double, bool>>(campaign);
+        Game Current() => (Game)type.GetField("m_game", hidden)!.GetValue(campaign);
+
+        // Let the title time out and the carousel confirm without any input.
+        for (int i = 0; i < 250; i++) advance(0.1, false);
+        Assert.That(campaign.Selection, Is.Null);
+        Assert.That(Current().UnlimitedLives, Is.True);
+
+        // Replay a fixed run that exhausts the usual spare lives before the island.
+        var start = new Game(m_base, 2, new Random(55), playOpening: true);
+        type.GetMethod("BeginArea", hidden)!.Invoke(campaign, [start]);
+        int lastStage = 0;
+        for (int i = 0; i < 60000 && Current().UnlimitedLives; i++)
+        {
+            var game = Current();
+            var stage = (game.AreaIndex < ArcadeData.AreaCount ? game.AreaIndex * 2 + 1 : game.AreaIndex)
+                + (game.IsCamp ? 1 : 0);
+            if (stage != lastStage)
+            {
+                Assert.That(stage, Is.EqualTo(lastStage + 1));
+                Assert.That(game.Lives, Is.EqualTo(Game.StartingLives));
+                lastStage = stage;
+            }
+            advance(0.1, false);
+        }
+        Assert.That(lastStage, Is.EqualTo(21));
+        Assert.That(Current().UnlimitedLives, Is.False);
+        Assert.That(Current().AreaIndex, Is.Zero);
+        Assert.That(campaign.Artwork.Art, Is.EqualTo(Campaign.Card.Title));
+    }
+
+    [Test]
     public void ThreePlayerRoomContinuesAfterAlbumAndFinishesAfterEpilogue()
     {
         using var campaign = new Campaign();
@@ -245,6 +282,7 @@ public class RiftCampaignTests
         var type = typeof(Campaign);
         void Call(string method, params object[] args) => type.GetMethod(method, hidden)!.Invoke(campaign, args);
         Game Current() => (Game)type.GetField("m_game", hidden)!.GetValue(campaign);
+        Assert.That(Current().UnlimitedLives, Is.False);
         void FinishStage()
         {
             typeof(Game).GetProperty(nameof(Game.Complete))!.SetValue(Current(), true);

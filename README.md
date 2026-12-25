@@ -24,6 +24,8 @@ Already have a current checkout? Run only the last command from the project fold
 
 Select **Play solo** and let the opening seal fade. Press **S** at the title, use **Left / Right** to rotate the heroes, choose difficulty with **Up / Down**, then press **S** to confirm. Press **S** again to advance dialogue or a story map.
 
+To watch the game play itself, leave the title screen idle for 15 seconds. The demo plays through all 21 stages with unlimited lives (∞). The hero still takes damage and respawns. After the final epilogue, the demo returns to the title. Press **S** during a demo battle to return to the title early.
+
 **Save** and **Load** use one checkpoint per browser profile and site address. A save records the start of the current battle, including the health, potions and lives you had then. Saving at camp records the preceding battle. Loading replaces the current game immediately. Clearing site data removes the checkpoint.
 
 ### Online co-op
@@ -58,7 +60,7 @@ Watch the shadows move around the campfire, the surf break below Turtle Village 
 | Island expansion | 10–12 | Three battlefields, thirteen encounters and the Forge Bull |
 | The Hollow Sun | 13–21 | Five battles, four playable camps and two new bosses |
 
-Both expansions start automatically in the browser, including in an online room. Finish Stage 9 and watch or skip the victory album. The same party and difficulty carry over to the island and then to the north. The autoplay demo ends after the original campaign.
+Both expansions start automatically in the browser, including in an online room. Finish Stage 9 and watch or skip the victory album. The same party and difficulty carry over to the island and then to the north.
 
 ### Beyond the victory album
 

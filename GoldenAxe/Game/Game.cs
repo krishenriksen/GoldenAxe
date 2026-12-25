@@ -204,6 +204,7 @@ internal sealed class Game
     public double Progress => 4096 - CameraX - 7;
     public int Potions { get => Hero.Potions; private set => Hero.Potions = value; }
     public int Lives { get; private set; } = StartingLives;
+    internal bool UnlimitedLives { get; set; }
     public int Kills { get; private set; }
     public int Throws { get; private set; }
     public bool Complete { get; private set; }
@@ -1715,13 +1716,13 @@ internal sealed class Game
             case FighterState.Respawning:
                 if (actor.StateTicks > 90)
                 {
-                    if (Lives == 0)
+                    if (!UnlimitedLives && Lives == 0)
                     {
                         actor.SetState(FighterState.Gone);
                         GameOver = Players.All(player => player.IsGone);
                         return;
                     }
-                    Lives--;
+                    if (!UnlimitedLives) Lives--;
                     actor.Health = HeroHealthLimit;
                     actor.Vx = actor.Vy = 0;
                     actor.Facing = 1;

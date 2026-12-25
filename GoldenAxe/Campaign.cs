@@ -412,12 +412,8 @@ internal sealed class Campaign : IDisposable
     {
         if (m_game.AreaIndex + 1 == m_areas.Length)
         {
-            if (IsInteractive)
-            {
-                m_map = new RiftMap(0);
-                m_mapSeconds = m_accumulator = 0;
-            }
-            else StartCycle();
+            m_map = new RiftMap(0);
+            m_mapSeconds = m_accumulator = 0;
             return;
         }
         LoadArea(m_game.AreaIndex + 1);
@@ -490,6 +486,8 @@ internal sealed class Campaign : IDisposable
     {
         m_titleSeconds = null;
         m_controller = demo ? new CodedController() : null;
+        // The title's existing game is reused when the hero and difficulty match.
+        m_game.UnlimitedLives = demo;
         m_selection = HeroSelection.Load(m_data, HeroPreference.Selected, demo, m_game.PlaySound, demo ? Difficulty.Arcade : m_difficulty,
             (sound, pan) => m_audio?.Play(sound, pan, 0.5f));
         m_keyboard.Clear();
@@ -505,6 +503,7 @@ internal sealed class Campaign : IDisposable
     {
         m_savedSeconds = 0;
         m_game = game;
+        game.UnlimitedLives = !IsInteractive;
         game.ViewWidth = m_wide.Width;
         m_checkpoint = game.CreateCheckpoint();
         if (m_audio != null)

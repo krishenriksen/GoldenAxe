@@ -372,8 +372,9 @@ function health(ctx,v,j,index,width,portraits){
     inset(ctx,x,204,22,8);
     if(filled>0)metal(ctx,x+1.2,205.2,19.6*filled,5.6,Math.min(.8,filled*9),gradient(ctx,205.2,5.6,blue));
   }
-  if(count===1)type(ctx,String(Math.max(0,v[36])),offset+128,213,15);
-  const cx=offset+147;
+  const unlimited=count===1 && v[36]===-1;
+  if(count===1)type(ctx,unlimited?'∞':String(v[36]),offset+128,213,15);
+  const cx=offset+(unlimited?154:147);
   const [sx,sy,sz]=faces[v[j]];
   ctx.save();
   ctx.translate(cx,208);

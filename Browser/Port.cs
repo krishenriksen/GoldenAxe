@@ -137,7 +137,7 @@ internal static partial class Port
             view[16] = RiftCampaign.QuakeTick;
             view[17] = RiftCampaign.QuakeRadius;
             view[35] = (RiftCampaign.Includes(scene.AreaIndex) ? scene.AreaIndex : scene.AreaIndex * 2 + 1) + (scene.IsCamp ? 1 : 0);
-            view[36] = scene.Lives;
+            view[36] = scene.UnlimitedLives ? -1 : scene.Lives;
             view[37] = scene.HeroHealthSlots;
             view[38] = scene.Players.Length;
             view[39] = scene.TickCount;

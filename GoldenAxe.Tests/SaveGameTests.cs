@@ -69,6 +69,7 @@ public class SaveGameTests
             Assert.That(Field<HeroSelection>("m_selection"), Is.Null);
             Assert.That(Field<IArcadeMap>("m_map"), Is.Null);
             Assert.That(Field<CodedController>("m_controller"), Is.Null);
+            Assert.That(Game.UnlimitedLives, Is.False);
             Assert.That(Field<PauseScreen>("m_pause").Paused, Is.False);
         });
         var tick = Game.TickCount;
