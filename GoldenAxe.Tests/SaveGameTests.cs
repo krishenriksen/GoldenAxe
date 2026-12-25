@@ -91,6 +91,27 @@ public class SaveGameTests
     }
 
     [Test]
+    public void Stage21CheckpointEndsWithFirstLightThenVictoryAndTitle()
+    {
+        Play(new AreaCheckpoint(NorthCampaign.Keep, 1, 30, 2, 2));
+        SetProperty(Game, "Complete", true);
+        Info("m_endTicks").SetValue(m_campaign, Campaign.EndDelayTicks(Game) - 1);
+        m_campaign.Update(1.0 / 60);
+        Assert.That(m_campaign.Crossing?.Page, Is.EqualTo(NorthCampaign.LastPage));
+        m_campaign.Update(RiftMap.Duration);
+        Assert.That(m_campaign.Parchment, Is.Not.Null);
+        m_campaign.Update(5);
+        var data = new int[128];
+        m_campaign.WriteParchment(data);
+        Assert.That(data[4], Is.EqualTo(data[5]));
+        Assert.That(data[8], Is.EqualTo(data[9]));
+        Assert.That(new string(Array.ConvertAll(data[10..(10 + data[9])], x => (char)x)),
+            Is.EqualTo("CONGRATULATIONS !!"));
+        m_campaign.Update(VictoryMap.Duration - 5 + 0.1);
+        Assert.That(m_campaign.Artwork.Art, Is.EqualTo(Campaign.Card.Title));
+    }
+
+    [Test]
     public void SavingKeepsTheStartOfTheAreaNotTheCurrentState()
     {
         var checkpoint = new AreaCheckpoint(2, 1, 30, 2, 4);

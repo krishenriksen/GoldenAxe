@@ -254,9 +254,15 @@ public class RiftCampaignTests
         var start = new Game(m_base, 2, new Random(55), playOpening: true);
         type.GetMethod("BeginArea", hidden)!.Invoke(campaign, [start]);
         int lastStage = 0;
+        bool sawEpilogue = false, sawFinale = false;
         for (int i = 0; i < 60000 && Current().UnlimitedLives; i++)
         {
             var game = Current();
+            if (game.AreaIndex == NorthCampaign.Keep)
+            {
+                sawEpilogue |= campaign.Crossing?.Page == NorthCampaign.LastPage;
+                sawFinale |= sawEpilogue && campaign.Parchment != null;
+            }
             var stage = (game.AreaIndex < ArcadeData.AreaCount ? game.AreaIndex * 2 + 1 : game.AreaIndex)
                 + (game.IsCamp ? 1 : 0);
             if (stage != lastStage)
@@ -268,13 +274,14 @@ public class RiftCampaignTests
             advance(0.1, false);
         }
         Assert.That(lastStage, Is.EqualTo(21));
+        Assert.That(sawFinale, Is.True);
         Assert.That(Current().UnlimitedLives, Is.False);
         Assert.That(Current().AreaIndex, Is.Zero);
         Assert.That(campaign.Artwork.Art, Is.EqualTo(Campaign.Card.Title));
     }
 
     [Test]
-    public void ThreePlayerRoomContinuesAfterAlbumAndFinishesAfterEpilogue()
+    public void ThreePlayerRoomContinuesAfterAlbumAndFinishesAfterVictoryParchment()
     {
         using var campaign = new Campaign();
         campaign.StartOnline(2, 0, (int)Difficulty.Hard, 715, 1);
@@ -316,6 +323,16 @@ public class RiftCampaignTests
                 Assert.That(campaign.Crossing, Is.Not.Null);
             }
         }
+        Assert.That(campaign.OnlineFinished, Is.False);
+        Assert.That(campaign.Parchment, Is.Not.Null);
+        // The third player's epilogue skip must not also dismiss the celebration.
+        for (int tick = 0; tick < 300; tick++) campaign.OnlineTick(0, tick == 299);
+        var data = new int[128];
+        campaign.WriteParchment(data);
+        Assert.That(data[4], Is.EqualTo(21));
+        var party = 10 + data[9] + 2 * data[4];
+        Assert.That(data[party..(party + 4)], Is.EqualTo(new[] { 3, 2, 0, 1 }));
+        campaign.OnlineTick(1 << (9 + 4), true);
         Assert.That(campaign.OnlineFinished, Is.True);
     }
 }

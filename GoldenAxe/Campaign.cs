@@ -151,7 +151,18 @@ internal sealed class Campaign : IDisposable
     internal RiftMap Crossing => m_map as RiftMap;
 
     internal ArcadeParchment Parchment => m_map as ArcadeParchment;
+    private bool FinalVictory => MapIndex == NorthCampaign.Keep && Parchment != null;
     internal int MapIndex => m_data.AreaIndex;
+    internal void WriteParchment(Span<int> output)
+    {
+        int next = Parchment.WritePresentation(output);
+        if (!FinalVictory) return;
+        // The final chart carries the party after the variable-length ink tiles.
+        output[next++] = m_game.Players.Length;
+        foreach (var player in m_game.Players)
+            output[next++] = Array.IndexOf(HeroDefinition.All, player.Character);
+    }
+
     internal bool Paused => m_pause.Paused;
     internal int EndMessage => DisplayGame == null ? 0 : m_renderer.EndMessage;
     internal int SavedOpacity => CanSave ? (int)(255 * Math.Min(1, m_savedSeconds / 0.75)) : 0;
@@ -330,7 +341,7 @@ internal sealed class Campaign : IDisposable
         if (m_audio is { } audio)
         {
             var music = m_introTicks > 0 ? 0 : m_titleSeconds.HasValue || m_selection != null ? 0xc5 :
-                ShowingAlbum ? 0xca : m_map != null ? 0xc7 : ArcadeMusic.ForGame(m_game);
+                ShowingAlbum || FinalVictory ? 0xca : m_map != null ? 0xc7 : ArcadeMusic.ForGame(m_game);
             var levelVisible = m_map == null && m_introTicks == 0 && !m_titleSeconds.HasValue && m_selection == null;
             audio.Update(music, elapsed, ShowingAlbum ? (float)AlbumBrightness : levelVisible ? fade / 30f : m_selection?.Brightness ?? 1f);
         }
@@ -415,6 +426,11 @@ internal sealed class Campaign : IDisposable
 
     private void FinishMap()
     {
+        if (m_game.AreaIndex == NorthCampaign.Keep)
+        {
+            StartCycle();
+            return;
+        }
         if (m_game.AreaIndex + 1 == m_areas.Length)
         {
             m_map = new RiftMap(0);
@@ -436,7 +452,11 @@ internal sealed class Campaign : IDisposable
         }
         if (page == NorthCampaign.LastPage)
         {
-            StartCycle();
+            // First Light and the victory parchment each take a separate advance.
+            m_map = VictoryMap.Load(m_data);
+            m_mapSeconds = m_accumulator = 0;
+            if (m_map == null) StartCycle();
+            else Parchment.SetTime(0);
             return;
         }
         LoadArea(page < NorthCampaign.FirstPage ? RiftCampaign.Strand + page :

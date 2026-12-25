@@ -149,7 +149,7 @@ internal sealed class ArcadeParchment : IArcadeMap
 
     // Transport the original timeline to the HD canvas. Each line includes its
     // full text so its layout stays fixed while the quill writes.
-    internal void WritePresentation(Span<int> output)
+    internal int WritePresentation(Span<int> output)
     {
         var quill = m_quillOrigin(m_tick);
         output[0] = m_tick;
@@ -172,6 +172,7 @@ internal sealed class ArcadeParchment : IArcadeMap
             output[j++] = m_inkTiles[i].X * TileSize;
             output[j++] = m_inkTiles[i].Y * TileSize;
         }
+        return j;
     }
 
     private void DrawFrame(int tick)

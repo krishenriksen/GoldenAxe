@@ -121,7 +121,7 @@ export function present(ctx, game, runtime, src, width){
     ctx.canvas.style.opacity=map ? opacity : card===2 ? 1-opacity : card ? 0 : 1;
     background.canvas.style.opacity=map || card===1 || card===3 ? opacity : 1;
     if(card===5)voyage(background,view[2]>=4?northChart:chart,view,width);
-    else if(map)parchment(background,paper,view,width);
+    else if(map)parchment(background,paper,view,width,northChart,images[5]);
     else if(card)menu(background,view,width);
     else landscape(background,view,width);
     lastPainting=key;

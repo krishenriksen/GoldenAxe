@@ -29,16 +29,10 @@ const northTrails=[
   new Path2D('M121 73 C124 48 78 66 77 39')
 ];
 
-export function voyage(ctx,paper,v,width){
-  const page=v[2],tick=v[3],north=page>=4;
+function chart(ctx,paper,north,chapter,tick){
   const points=north?northPoints:islandPoints,trails=north?northTrails:islandTrails;
-  const chapter=north?page-4:page,ending=chapter===trails.length;
+  const ending=chapter===trails.length;
   const leg=Math.min(trails.length-1,chapter);
-  ctx.save();
-  ctx.setTransform(ctx.canvas.width/width,0,0,ctx.canvas.height/224,0,0);
-  ctx.fillStyle='#000';ctx.fillRect(0,0,width,224);
-  ctx.translate((width-320)/2,0);
-  ctx.imageSmoothingQuality='high';
   ctx.drawImage(paper,13,4,144,216);
   ctx.lineCap='round';
   for(let i=0;i<=leg;i++){
@@ -59,10 +53,25 @@ export function voyage(ctx,paper,v,width){
     ctx.fillStyle=ending?'#287c72':'#a41108';ctx.strokeStyle='#ffdc87';ctx.lineWidth=.85;
     ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();
   }
+  return ending;
+}
+
+export function completedNorthChart(ctx,paper){
+  chart(ctx,paper,true,northTrails.length,0);
+}
+
+export function voyage(ctx,paper,v,width){
+  const page=v[2],north=page>=4,chapter=north?page-4:page,tick=v[3];
+  ctx.save();
+  ctx.setTransform(ctx.canvas.width/width,0,0,ctx.canvas.height/224,0,0);
+  ctx.fillStyle='#000';ctx.fillRect(0,0,width,224);
+  ctx.translate((width-320)/2,0);
+  ctx.imageSmoothingQuality='high';
+  const ending=chart(ctx,paper,north,chapter,tick);
   const center=237;
   ctx.textAlign='center';
   ctx.font='bold 6px Georgia, serif';ctx.fillStyle='#d8a359';
-  const heading=north?(ending?'THE END':'THE HOLLOW SUN  •  STAGE '+(13+2*chapter))
+  const heading=north?(ending?'THE HOLLOW SUN  •  EPILOGUE':'THE HOLLOW SUN  •  STAGE '+(13+2*chapter))
     :(ending?'ISLAND EPILOGUE':'STAGE  '+(page+10));
   ctx.fillText(heading,center,37);
   ctx.font='bold 16px Georgia, serif';

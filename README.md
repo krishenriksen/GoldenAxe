@@ -97,7 +97,9 @@ Each spell targets a fixed spot. Step away as soon as the warning appears. Both 
 
 </details>
 
-At the start of each expansion, the party regains full health and two spare lives. Each hero receives up to two extra potions. Between battles in an expansion, each hero recovers one health segment and one potion. Enemy health scales with party size. After Stage 21, the epilogue returns solo players to the title and closes online rooms.
+At the start of each expansion, the party regains full health and two spare lives. Each hero receives up to two extra potions. Between battles in an expansion, each hero recovers one health segment and one potion. Enemy health scales with party size.
+
+After Stage 21, **First Light** tells the story of the voyage home. A quill then writes **Fin** on the northern chart beside your victorious party. Press **S** to advance each screen separately or let them play out. The celebration ends with a return to the title in solo play and closes the room in online co-op.
 
 ## Controls and difficulty
 

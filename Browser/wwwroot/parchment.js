@@ -1,3 +1,5 @@
+import {completedNorthChart} from './rift.js';
+
 // The route is cumulative. Coordinates follow the same 8-unit ink grid as
 // ArcadeParchment, including the tile-sized patches revealed under the nib.
 const routes=[
@@ -21,9 +23,9 @@ const routes=[
   'M62 64 Q54 79 65 70 L72 62 L67 73 C80 55 77 65 74 71 Q73 76 79 70 M64 60 l1 -1'
 ].map(d=>new Path2D(d));
 
-function ink(ctx,area,count,total,tiles){
+function ink(ctx,area,count,total,tiles,first=0){
   ctx.lineJoin=ctx.lineCap='round';
-  for(let i=0;i<=area;i++){
+  for(let i=first;i<=area;i++){
     ctx.save();
     if(i===area && count<total){
       ctx.beginPath();
@@ -110,7 +112,35 @@ function story(ctx,v){
   return j;
 }
 
-export function parchment(ctx,paper,v,width){
+function victoryParty(ctx,sheet,party,tick){
+  ctx.save();
+  ctx.globalAlpha=Math.max(0,Math.min(1,(tick-108)/45));
+  ctx.translate(238,135);
+  const light=ctx.createRadialGradient(0,0,4,0,0,69);
+  light.addColorStop(0,'#e3a34c');light.addColorStop(.52,'#703412');light.addColorStop(1,'#29150800');
+  ctx.fillStyle=light;ctx.fillRect(-70,-70,140,140);
+  const sw=sheet.width/3;
+  for(let i=party.length-1;i>=0;i--){
+    const x=party.length===3?[0,-42,42][i]:party.length===2?(i?29:-29):0;
+    const h=party.length===3?(i?78:90):98;
+    const w=h*sw/sheet.height, y=party.length===3 && i?39:45;
+    ctx.save();
+    ctx.translate(x,y-2);
+    ctx.scale(w*.42,4);
+    const shadow=ctx.createRadialGradient(0,0,0,0,0,1);
+    shadow.addColorStop(0,'#120803e6');shadow.addColorStop(1,'#12080300');
+    ctx.fillStyle=shadow;ctx.fillRect(-1,-1,2,2);
+    ctx.restore();
+    ctx.drawImage(sheet,party[i]*sw,0,sw,sheet.height,x-w/2,y-h,w,h);
+  }
+  ctx.textAlign='center';
+  ctx.font='bold 8px Georgia, serif';
+  ctx.fillStyle='#ffdc8c';
+  ctx.fillText('ALL 21 STAGES CLEARED',0,62);
+  ctx.restore();
+}
+
+export function parchment(ctx,paper,v,width,northChart,figures){
   ctx.save();
   ctx.setTransform(ctx.canvas.width/width,0,0,ctx.canvas.height/224,0,0);
   ctx.fillStyle='#000';ctx.fillRect(0,0,width,224);
@@ -118,9 +148,16 @@ export function parchment(ctx,paper,v,width){
   const margin=v[4];
   ctx.beginPath();ctx.rect(margin,margin,320-2*margin,224-2*margin);ctx.clip();
   ctx.imageSmoothingQuality='high';
-  ctx.drawImage(paper,12,1,147,221);
+  const finale=v[2]===21;
+  if(finale)completedNorthChart(ctx,northChart);
+  else ctx.drawImage(paper,12,1,147,221);
   const offset=story(ctx,v);
-  ink(ctx,v[2],v[7],v[8],v.subarray(offset));
+  if(finale){
+    // Reveal only the handwritten Fin over the completed northern route.
+    const fin=routes.length-1, next=offset+2*v[7];
+    ink(ctx,fin,v[7],v[8],v.subarray(offset),fin);
+    victoryParty(ctx,figures,v.subarray(next+1,next+1+v[next]),v[3]);
+  }else ink(ctx,v[2],v[7],v[8],v.subarray(offset));
   if(v[5]!==-100)feather(ctx,v[5],v[6]);
   ctx.restore();
 }

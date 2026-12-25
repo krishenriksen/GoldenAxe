@@ -57,10 +57,10 @@ internal static partial class Port
             view[3] = (int)(voyage.Time * 60);
             fixed (int* p = view) return (int)p;
         }
-        if (game.Parchment is { } map)
+        if (game.Parchment != null)
         {
             view[2] = game.MapIndex;
-            map.WritePresentation(view.AsSpan(3, PromptOffset - 3));
+            game.WriteParchment(view.AsSpan(3, PromptOffset - 3));
             fixed (int* p = view) return (int)p;
         }
         view[2] = (int)Math.Round(AnimatedTitle.SubtitleOpacity(game.TitleTick) * 255);
