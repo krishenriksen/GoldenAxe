@@ -8,7 +8,7 @@ As a kid I loved this game, literally spending hours watching people play at the
 
 This branch restores the opening seal, gold title emblem and rotating skeleton-hand selector in HD. The original title animation blends into the new painting. The forest has a sunlit stone path and moving shadows that follow each pose.
 
-The browser draws the stage, magic tiers, bottles, health segments, lives and portraits at display resolution. The [graphics audit](GRAPHICS.md) covers the painted characters, mounts, spells and scenery across the original nine stages and the new island campaign.
+The browser draws the stage, magic tiers, bottles, health segments, lives and portraits at display resolution. The [graphics audit](GRAPHICS.md) covers the painted characters, mounts, spells and scenery across all 21 stages, including both browser expansions.
 
 ![Tyris rides a red dragon and fires at an enemy in the forest](img/dragon-ride.webp)
 
@@ -22,7 +22,25 @@ In the browser, finish Stage 9 and let the victory album play or skip it. The is
 | 11 · Thorn Vault | Thorn Wraiths can slip behind you. Turn and strike while they recover. |
 | 12 · Cinder Foundry | Watch the Forge Bull’s warning circle. Jump before the bright ring reaches the edge, or move outside it. |
 
-Each crossing between island stages restores one health segment and one potion per hero. Enemy health scales with party size. In solo play, F5 saves the start of the current island stage and F9 restores it. The epilogue returns solo players to the title and ends the online room. The desktop campaign and browser demo retain their original ending.
+## The Hollow Sun
+
+After the Forge Bull falls, the lighthouse points the party north. The second browser expansion follows the original nine-stage structure, with five battles and four playable camps. Stage 13 restores health and spare lives and gives each hero up to two extra potions.
+
+| Stage | What to watch for |
+| --- | --- |
+| 13 · Whalegrave Bay | Tusk Mariners charge alongside Reef Raiders. Move across the path to evade them. |
+| 14 · Wreck camp | Chase the thieves and recover stolen potions. |
+| 15 · Amberwood | Fox Duelists crouch before leaping forward with their blades. |
+| 16 · Woodland camp | Thieves approach from both sides of the fire. |
+| 17 · Skychain Pass | **Veyra the Stormcaller** marks a circle on the bridge. Run outside it or jump before the lightning lands. |
+| 18 · High camp | A third thief joins the raid. |
+| 19 · Mirror Glacier | Watch for Thorn Wraiths behind you as the Mariners charge. |
+| 20 · Aurora camp | Recover supplies before the last battle. |
+| 21 · Eclipse Keep | **Aurel the Hollow King** ignites two crossing lanes. Move diagonally out of both or jump before they catch fire. |
+
+Both northern bosses cast more often at half health. In co-op their spells can hit everyone in the marked area. Enemy health scales with party size.
+
+In both expansions, each crossing within a chapter restores one health segment and one potion per hero. In solo play, F5 saves the start of the current battle and F9 restores it, including when you save during its camp. After Stage 21, the epilogue returns solo players to the title and ends the online room. The desktop campaign and browser demo retain their original ending.
 
 ## What I added
 

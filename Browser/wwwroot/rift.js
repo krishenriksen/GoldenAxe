@@ -1,20 +1,39 @@
-// The map and the three battlefields use the same landmarks.
-const names=['Glass Strand','Thorn Vault','Cinder Foundry','The Last Tide'];
+// The two voyages have separate charts. Each chapter opens at the next landmark.
+const names=['Glass Strand','Thorn Vault','Cinder Foundry','The Last Tide',
+  'Whalegrave Bay','Amberwood','Skychain Pass','Mirror Glacier','Eclipse Keep','First Light'];
 const tales=[
   ['The victory bells fall silent.','A ship drifts into port,','its deck covered in ash.','','Across the strait, reef','raiders have taken the','lighthouse. We sail at dawn.'],
   ['The keeper shows us a','trail of black glass. It runs','from the beach to a gate','buried in the old forest.','','Thorn wraiths guard it.','Watch your back.'],
   ['Beyond the gate, molten','iron spills into the sea.','','The Forge Bull raises its','fists. When the ground','glows, jump clear of','the shock wave.'],
-  ['The furnace falls silent.','Rain hisses on the iron.','','From the headland we see','a single light sweep across','the water. The keeper has','lit the beacon again.']
+  ['The furnace falls silent.','Rain hisses on the iron.','','From the headland we see','a single light sweep across','the water. The keeper has','lit the beacon again.'],
+  ['The beacon points north.','There, a crown of fire','has swallowed the sun.','','We land among the ribs','of fallen whales. Tusks','glint through the mist.'],
+  ['A trail of wet footprints','leads into Amberwood.','','Steel flashes between','the trees. The foxes','crouch before they lunge.','Step out of their path.'],
+  ['Veyra holds the bridge.','Her wings blot out the','last of the stars.','','When the violet circle','appears, run outside it','or jump as it closes.'],
+  ['The chains fall away.','We cross the frozen lake','beneath a sky of green.','','In the ice we see a city','upside down, its towers','burning like candles.'],
+  ['Aurel the Hollow King','wears the stolen sun','upon his brow.','','His fire cuts two paths.','Move clear of both or','jump as they ignite.'],
+  ['The crown lies broken.','A sliver of gold spills','over the glacier.','','At Whalegrave Bay we','raise our sails and turn','for home in daylight.']
 ];
-const points=[[70,190],[49,167],[115,112],[91,39]];
-const trails=[
+const islandPoints=[[70,190],[49,167],[115,112],[91,39]];
+const islandTrails=[
   new Path2D('M70 190 Q59 191 49 167'),
   new Path2D('M49 167 C91 163 56 119 115 112'),
   new Path2D('M115 112 C98 94 53 115 63 84 S112 75 91 39')
 ];
 
+const northPoints=[[26,199],[51,181],[119,151],[67,105],[121,73],[77,39]];
+const northTrails=[
+  new Path2D('M26 199 Q43 201 51 181'),
+  new Path2D('M51 181 C64 155 102 185 119 151'),
+  new Path2D('M119 151 C117 122 67 145 67 105'),
+  new Path2D('M67 105 C90 92 116 116 121 73'),
+  new Path2D('M121 73 C124 48 78 66 77 39')
+];
+
 export function voyage(ctx,paper,v,width){
-  const page=v[2],tick=v[3],leg=Math.min(2,page);
+  const page=v[2],tick=v[3],north=page>=4;
+  const points=north?northPoints:islandPoints,trails=north?northTrails:islandTrails;
+  const chapter=north?page-4:page,ending=chapter===trails.length;
+  const leg=Math.min(trails.length-1,chapter);
   ctx.save();
   ctx.setTransform(ctx.canvas.width/width,0,0,ctx.canvas.height/224,0,0);
   ctx.fillStyle='#000';ctx.fillRect(0,0,width,224);
@@ -23,7 +42,7 @@ export function voyage(ctx,paper,v,width){
   ctx.drawImage(paper,13,4,144,216);
   ctx.lineCap='round';
   for(let i=0;i<=leg;i++){
-    const length=i===leg && page<3 ? Math.max(0,(tick-25)*.95) : 250;
+    const length=i===leg && !ending ? Math.max(0,(tick-25)*.95) : 250;
     ctx.setLineDash([length,300]);
     ctx.strokeStyle='#ffe2a5';ctx.lineWidth=2.2;ctx.stroke(trails[i]);
     ctx.strokeStyle='#a71510';ctx.lineWidth=1.15;ctx.stroke(trails[i]);
@@ -37,13 +56,15 @@ export function voyage(ctx,paper,v,width){
       ctx.strokeStyle='#fff0ad';ctx.lineWidth=.6;
       ctx.beginPath();ctx.arc(x,y,r+2+Math.sin(tick/14),0,Math.PI*2);ctx.stroke();
     }
-    ctx.fillStyle=page===3?'#287c72':'#a41108';ctx.strokeStyle='#ffdc87';ctx.lineWidth=.85;
+    ctx.fillStyle=ending?'#287c72':'#a41108';ctx.strokeStyle='#ffdc87';ctx.lineWidth=.85;
     ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();
   }
   const center=237;
   ctx.textAlign='center';
   ctx.font='bold 6px Georgia, serif';ctx.fillStyle='#d8a359';
-  ctx.fillText(page===3?'THE END':'STAGE  '+(page+10),center,37);
+  const heading=north?(ending?'THE END':'THE HOLLOW SUN  •  STAGE '+(13+2*chapter))
+    :(ending?'ISLAND EPILOGUE':'STAGE  '+(page+10));
+  ctx.fillText(heading,center,37);
   ctx.font='bold 16px Georgia, serif';
   const gold=ctx.createLinearGradient(0,45,0,59);
   gold.addColorStop(0,'#fff6ce');gold.addColorStop(.55,'#ffda80');gold.addColorStop(1,'#c87326');

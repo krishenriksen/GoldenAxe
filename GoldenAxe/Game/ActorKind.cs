@@ -36,5 +36,9 @@ internal enum ActorKind
     BodyPile,
     ReefRaider,
     ThornWraith,
-    ForgeBull
+    ForgeBull,
+    TuskMariner,
+    FoxDuelist,
+    Stormcaller,
+    HollowKing
 }

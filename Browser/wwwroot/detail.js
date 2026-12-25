@@ -3,28 +3,44 @@ import {drawEffect} from './effects.js';
 // Measure the opaque ink once per cell. The game supplies the destination
 // from the original animation's projected bounds, including airborne offsets.
 const grids=[[7,3],[8,3],[8,3],[9,3],[9,6],[9,5],[9,6],[12,3],
-  [6,8],[8,6],[8,6],[9,6],[8,8],[7,5],[8,6],[8,6],[8,5],[8,6],[2,2],[7,8],[6,3]];
+  [6,8],[8,6],[8,6],[9,6],[8,8],[7,5],[8,6],[8,6],[8,5],[8,6],[2,2],[7,8],[6,3],[6,4]];
 // Outstretched weapons use part of the gap before the recoil pose.
 const riftEdges=[
   [0,280,575,860,1229,1465,1774],
   [0,280,575,859,1213,1451,1774],
   [0,280,568,858,1205,1466,1774]
 ];
+const northEdges=[
+  [0,265,522,745,1065,1273,1536],
+  [0,245,496,730,1066,1280,1536],
+  [0,232,488,725,1050,1269,1536],
+  [0,244,489,715,1042,1268,1536]
+];
 const atlases=[];
 export function measurePoses(images){
-  const canvas=document.createElement('canvas');
-  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  const scratch=document.createElement('canvas');
   images.forEach((image,index)=>{
+    const canvas=index===21?document.createElement('canvas'):scratch;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
     const [columns,rows]=grids[index];
     const cells=[];
     const width=canvas.width=image.width, height=canvas.height=image.height;
     ctx.drawImage(image,0,0);
+    if(index===21){
+      // The fox's blade reaches over the next pose's tail. Separate the two
+      // silhouettes in the gutter before measuring or sharpening either.
+      ctx.clearRect(1034,394,224,100);
+      ctx.clearRect(1066,253,192,141);
+      ctx.drawImage(image,1034,394,224,100,1060,394,224,100);
+      ctx.drawImage(image,1066,253,192,141,1092,253,192,141);
+      image=canvas;
+    }
     const pixels=ctx.getImageData(0,0,width,height).data;
     for(let row=0;row<rows;row++){
       for(let col=0;col<columns;col++){
-        const edges=index===20?riftEdges[row]:null;
+        const edges=index===20?riftEdges[row]:index===21?northEdges[row]:null;
         const x0=edges?edges[col]:Math.floor(col*width/columns),x1=edges?edges[col+1]:Math.floor((col+1)*width/columns);
-        const top=edges?[0,289,581,887]:null;
+        const top=index===21?[0,251,497,744,1024]:edges?[0,289,581,887]:null;
         const y0=top?top[row]:Math.floor(row*height/rows),y1=top?top[row+1]:Math.floor((row+1)*height/rows);
         let l=x1,t=y1,r=x0,b=y0;
         for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
@@ -281,7 +297,7 @@ export function drawHud(ctx,portraits,v,width){
   if(v[15]>0){
     ctx.save();
     ctx.textAlign='center';
-    type(ctx,'FORGE BULL',width/2,40,7);
+    type(ctx,v[35]===17?'VEYRA THE STORMCALLER':v[35]===21?'AUREL THE HOLLOW KING':'FORGE BULL',width/2,40,7);
     inset(ctx,width/2-49,42,98,5);
     const length=96*v[15]/1000;
     metal(ctx,width/2-48,43,length,3,Math.min(.7,length/2),

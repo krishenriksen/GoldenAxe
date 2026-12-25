@@ -31,7 +31,8 @@ internal static partial class Port
 
     // Card, opacity and subtitle/difficulty, followed by three back-to-front figures.
     // In gameplay, 3..6 describe the surf and 7..14 the terrain panorama and fade.
-    // The Forge Bull health and shock wave timing and radius occupy 15..17.
+    // During northern boss fights, 8..12 carry the spell clock, center, impact and size.
+    // Boss health and the Forge Bull shock wave timing and radius occupy 15..17.
     // Slots 18..33 describe the painting, 34..69 the HUD, and 70 onward the actor list.
     static readonly int[] view = GC.AllocateArray<int>(72 + FighterArtwork.Limit * 10, pinned: true);
     [JSExport] public static unsafe int Presentation()
@@ -99,7 +100,7 @@ internal static partial class Port
                 view[j+3] = panel.Width;
                 view[j+4] = panel.Height;
                 view[j+5] = panel.Horizon;
-                view[j+6] = RiftCampaign.Includes(panel.Art) ? 0 : PaintedStage.Skyline[panel.Art];
+                view[j+6] = panel.Art < PaintedStage.Skyline.Length ? PaintedStage.Skyline[panel.Art] : 0;
             }
         }
         var scene = game.DisplayGame;
@@ -113,14 +114,26 @@ internal static partial class Port
             view[5] = game.Surf.Top;
             view[6] = game.Surf.Scroll;
             view[15] = 0;
-            if (scene.AreaIndex == RiftCampaign.Foundry)
+            if (scene.AreaIndex is RiftCampaign.Foundry or NorthCampaign.Pass or NorthCampaign.Keep)
             {
+                // These stages have no crossing panorama. Use its slots for the boss spell.
+                view[8] = 0;
                 foreach (var actor in scene.Actors)
-                    if (actor.BossHealthLimit > 0) view[15] = actor.Health * 1000 / actor.BossHealthLimit;
+                {
+                    if (actor.BossHealthLimit <= 0) continue;
+                    view[15] = actor.Health * 1000 / actor.BossHealthLimit;
+                    if (actor.State != FighterState.Channeling) continue;
+                    var point = scene.ProjectView(actor.TargetX, actor.TargetZ, scene.Ground(actor.TargetX, actor.TargetZ));
+                    view[8] = actor.StateTicks + 1;
+                    view[9] = (int)Math.Round(point.X) + (art?.ShiftX ?? 0);
+                    view[10] = (int)Math.Round(point.Y) + (art?.ShiftY ?? 0);
+                    view[11] = NorthCampaign.StrikeTick;
+                    view[12] = actor.Kind == ActorKind.Stormcaller ? NorthCampaign.StormRadius : NorthCampaign.SunHalfWidth;
+                }
             }
             view[16] = RiftCampaign.QuakeTick;
             view[17] = RiftCampaign.QuakeRadius;
-            view[35] = RiftCampaign.Includes(scene.AreaIndex) ? scene.AreaIndex : scene.AreaIndex * 2 + (scene.IsCamp ? 2 : 1);
+            view[35] = (RiftCampaign.Includes(scene.AreaIndex) ? scene.AreaIndex : scene.AreaIndex * 2 + 1) + (scene.IsCamp ? 1 : 0);
             view[36] = scene.Lives;
             view[37] = scene.HeroHealthSlots;
             view[38] = scene.Players.Length;

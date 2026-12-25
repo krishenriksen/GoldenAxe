@@ -304,6 +304,17 @@ internal sealed class CodedController(bool usePlunges = true)
 
     private GameInput? AvoidLightning(Game game, Fighter hero)
     {
+        if (NorthCampaign.Includes(game.AreaIndex) && game.Boss)
+        {
+            var spell = game.Actors.FirstOrDefault(a => a.State == FighterState.Channeling &&
+                a.StateTicks < NorthCampaign.StrikeTick && NorthCampaign.InStrike(a, hero));
+            if (spell != null)
+            {
+                if (NorthCampaign.StrikeTick - spell.StateTicks > 26) return new GameInput();
+                m_lightningJumpHero = hero;
+                return new GameInput(Jump: true);
+            }
+        }
         var jumpDistance = hero.IsMount ? 48 : 80;
         // The bolt homes in on depth as it travels, even when it starts in another lane.
         var bolt = game.Actors.FirstOrDefault(a => a.Kind == ActorKind.Lightning && !a.IsGone &&

@@ -1919,12 +1919,20 @@ internal sealed partial class ArcadeRenderer
 
     private (int Row, int Column, int Width, int Height) RiftPose(Fighter actor)
     {
-        int row = actor.Kind switch { ActorKind.ReefRaider => 0, ActorKind.ThornWraith => 1, _ => 2 };
+        int row = actor.Kind switch
+        {
+            ActorKind.ReefRaider or ActorKind.TuskMariner => 0,
+            ActorKind.ThornWraith or ActorKind.FoxDuelist => 1,
+            ActorKind.HollowKing => 3,
+            _ => 2
+        };
         int column = actor.State switch
         {
             FighterState.Walking => actor.Age / 9 % 2,
             FighterState.Attacking => m_data.Attacks.TryGetValue(actor.Animation.Address, out var attack) &&
                 actor.Animation.Index >= attack[2] ? 3 : 2,
+            FighterState.Channeling => actor.StateTicks < NorthCampaign.StrikeTick ? 2 : 3,
+            FighterState.Crouching => 2,
             FighterState.Quaking => actor.StateTicks < RiftCampaign.QuakeTick ? 2 : 3,
             FighterState.Dashing or FighterState.Jumping => 3,
             FighterState.Hurt or FighterState.Held or FighterState.Flying or FighterState.Collapsing => 4,
@@ -1955,7 +1963,8 @@ internal sealed partial class ArcadeRenderer
             int age = actor.State == FighterState.Petrified ? game.TickCount - actor.PetrifiedTick + game.EndStateTicks : 0;
             // This sheet uses its own colors. Pass the slam clock in the palette slot.
             int slam = actor.State == FighterState.Quaking ? actor.StateTicks + 1 : 0;
-            Poses.Add(new DisplayPose(new FighterArtwork(20, row, column), rect, actor.Facing,
+            int sheet = actor.Kind is ActorKind.TuskMariner or ActorKind.FoxDuelist or ActorKind.Stormcaller or ActorKind.HollowKing ? 21 : 20;
+            Poses.Add(new DisplayPose(new FighterArtwork(sheet, row, column), rect, actor.Facing,
                 (byte)(opacity * m_painting.Fade / 255), actor.Flash > 0, onFloor,
                 (byte)Math.Clamp(age * 255 / 120, 0, 255), struck, slam));
             screen.MarkPose(Poses.Count);

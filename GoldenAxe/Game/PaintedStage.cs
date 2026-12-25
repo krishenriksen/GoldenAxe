@@ -73,7 +73,8 @@ internal sealed class PaintedStage
         Crossing = null;
         if (RiftCampaign.Includes(m_area))
         {
-            Panels[Count++] = new StagePanel(m_area, -u, 0, m_length, ArcadeData.Height, 0, 0, 0);
+            Panels[Count++] = camp ? new StagePanel(m_area + 1, 0, 0, m_width, ArcadeData.Height, 0, 0, 0)
+                : new StagePanel(m_area, -u, 0, m_length, ArcadeData.Height, 0, 0, 0);
             Array.Fill(m_blend, 255);
             return;
         }

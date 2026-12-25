@@ -310,14 +310,14 @@ internal sealed class Campaign : IDisposable
                 {
                     StartCycle();
                 }
-                else if (!m_game.IsCamp && m_game.AreaIndex + 1 < m_areas.Length)
+                else if (!m_game.IsCamp && m_data.HasCamp)
                 {
                     m_game.StartCamp();
                     m_fadePalettes = null;
                 }
                 else
                 {
-                    m_map = m_data.IsRift ? new RiftMap(m_data.AreaIndex - RiftCampaign.Strand + 1) : IArcadeMap.Load(m_data);
+                    m_map = m_data.IsRift ? new RiftMap(RiftCampaign.PageAfter(m_data.AreaIndex)) : IArcadeMap.Load(m_data);
                     if (m_map == null)
                         FinishMap();
                     else
@@ -435,13 +435,20 @@ internal sealed class Campaign : IDisposable
 
     private void FinishCrossing(int page)
     {
-        var area = RiftCampaign.Strand + page;
-        if (area > RiftCampaign.Foundry)
+        if (page == NorthCampaign.FirstPage - 1)
+        {
+            // Keep the island's closing story before opening the northern chart.
+            m_map = new RiftMap(NorthCampaign.FirstPage);
+            m_mapSeconds = m_accumulator = 0;
+            return;
+        }
+        if (page == NorthCampaign.LastPage)
         {
             StartCycle();
             return;
         }
-        LoadArea(area);
+        LoadArea(page < NorthCampaign.FirstPage ? RiftCampaign.Strand + page :
+            NorthCampaign.Bay + 2 * (page - NorthCampaign.FirstPage));
         BeginArea(m_game.ContinueIn(m_data));
     }
 

@@ -2,11 +2,12 @@
 // Composite at display resolution so the backdrop never goes through the sprite palette.
 import {drawHud,drawActors,measurePoses} from './detail.js';
 import {drawSurf} from './surf.js';
+import {northernAir} from './north.js';
 import {voyage,riftAir} from './rift.js';
 import {parchment} from './parchment.js';
 const paper=new Image();
 paper.src='art/parchment.jpg';
-const [quay,ledge,village,eagle,harbor,camps,rift,chart]=['quay','map0','early','late','harbor','camps','rift','rift-map'].map(file=>{
+const [quay,ledge,village,eagle,harbor,camps,rift,chart,north,eclipse,nights,northChart]=['quay','map0','early','late','harbor','camps','rift','rift-map','north','eclipse','north-camps','north-map'].map(file=>{
   const img=new Image();
   img.src='art/'+file+'.jpg';
   return img;
@@ -15,13 +16,13 @@ const detail=document.getElementById('detail').getContext('2d');
 const images = [
   'forest.jpg', 'realms.jpg', 'intro.jpg', 'title.jpg', 'select.jpg', 'figures.png', 'ground.jpg',
   'walk.png', 'strikes.png', 'enemies.png', 'combos.png', 'recovery.png', 'running.png', 'special.png', 'throws.png',
-  'beasts.png', 'saddles.png', 'amazon.png', 'giants.png', 'bones.png', 'armor.png', 'warlord.png', 'town.png', 'others.png', 'spells.png', 'summon.png', 'finale.png','rift-foes.png'
+  'beasts.png', 'saddles.png', 'amazon.png', 'giants.png', 'bones.png', 'armor.png', 'warlord.png', 'town.png', 'others.png', 'spells.png', 'summon.png', 'finale.png','rift-foes.png','north-foes.png'
 ].map(name => {
   const img = new Image();
   img.src = 'art/' + name;
   return img;
 });
-export const ready = Promise.all([...images,quay,ledge,village,eagle,harbor,camps,paper,rift,chart].map(img => img.decode())).then(()=>measurePoses(images.slice(7)));
+export const ready = Promise.all([...images,quay,ledge,village,eagle,harbor,camps,paper,rift,chart,north,eclipse,nights,northChart].map(img => img.decode())).then(()=>measurePoses(images.slice(7)));
 const background=document.getElementById('landscape').getContext('2d',{alpha:false});
 let lastPainting = '', raster, pixels;
 
@@ -110,12 +111,12 @@ export function present(ctx, game, runtime, src, width){
   const view=new Int32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,72+128*10);
   const card=view[0], opacity=view[1]/255;
   const map=card===4 || card===5;
-  const key=card+':'+(card?view.subarray(0,map?4:18):view.subarray(7,34)).join()+':'+background.canvas.width+':'+background.canvas.height;
+  const key=card+':'+(card?view.subarray(0,map?4:18):view.subarray(view[7]?7:18,34)).join()+':'+background.canvas.width+':'+background.canvas.height;
   if(key!==lastPainting){
     // Fade the original orbiting letters away once the HD wordmark is in place.
     ctx.canvas.style.opacity=map ? opacity : card===2 ? 1-opacity : card ? 0 : 1;
     background.canvas.style.opacity=map || card===1 || card===3 ? opacity : 1;
-    if(card===5)voyage(background,chart,view,width);
+    if(card===5)voyage(background,view[2]>=4?northChart:chart,view,width);
     else if(map)parchment(background,paper,view,width);
     else if(card)menu(background,view,width);
     else landscape(background,view,width);
@@ -126,17 +127,36 @@ export function present(ctx, game, runtime, src, width){
   detail.setTransform(scale,0,0,detail.canvas.height/224,0,0);
   detail.clearRect(0,0,width,224);
   if(!card){
-    if(view[18] && view[20]>=10)riftAir(detail,view);
+    if(view[18] && view[20]>=13)northernAir(detail,view,width);
+    else if(view[18] && view[20]>=10)riftAir(detail,view);
     if(view[7])drawReflections(detail,view,width);
     if(view[70])drawActors(detail,view,width,runtime.Module.HEAPU8);
     if(view[3])drawSurf(detail,view,width);
     if(view[34])drawHud(detail,images[5],view,width);
   }
 }
+// Source bounds and the back edge of each walkable lane, in stage order.
+const northernScenes=[
+  [north,0,207,340], [nights,0,190,312],
+  [north,341,565,681], [nights,314,515,626],
+  [north,682,911,1024], [nights,627,828,938],
+  [eclipse,0,249,442], [nights,940,1131,1254],
+  [eclipse,443,706,887]
+];
+
 function landscape(ctx,view,width){
   const height=224, scale=ctx.canvas.width/width;
   ctx.setTransform(scale,0,0,scale,0,0);
   ctx.fillStyle='#05090e';ctx.fillRect(0,0,width,height);
+  if(view[18] && view[20]>=13){
+    const [stage,x,y,w,h]=view.subarray(20,25);
+    const [img,top,split,bottom]=northernScenes[stage-13];
+    const sw=view[19]?Math.min(img.width,(bottom-top)*w/h):img.width;
+    const sx=(img.width-sw)/2;
+    ctx.drawImage(img,sx,top+2,sw,split-top-2,x,y,w,124.25);
+    ctx.drawImage(img,sx,split,sw,bottom-split-2,x,y+124,w,h-124);
+    return;
+  }
   if(view[19] && view[18]){
     // One strip per night. Crop symmetrically at narrow aspect ratios.
     const night=view[19]-1, sh=camps.height/4;

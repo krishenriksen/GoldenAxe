@@ -47,7 +47,7 @@ function paint(heap,ptr,w,h,style){
   return surface;
 }
 
-function lightning(ctx,w,h,seed){
+export function lightning(ctx,w,h,seed){
   const paths=new Path2D();
   const segments=Math.max(4,Math.ceil(h/4));
   const spread=Math.min(9,w*.27);

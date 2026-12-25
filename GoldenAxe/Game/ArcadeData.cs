@@ -65,7 +65,7 @@ internal sealed class ArcadeData
     public int[] SkyScrollX { get; }
     public byte[] HeightMap { get; private set; }
     public SpawnDefinition[] Spawns { get; private set; }
-    public SpawnDefinition[] CampSpawns { get; }
+    public SpawnDefinition[] CampSpawns { get; private set; }
     public int[] Stops { get; private set; }
     public double[][] Parallax { get; }
     public int InitialCameraX { get; private set; }
@@ -84,9 +84,11 @@ internal sealed class ArcadeData
         copy.Stops = RiftCampaign.Stops(area);
         copy.Spawns = RiftCampaign.Waves(area, copy.Stops);
         copy.HeightMap = RiftCampaign.Floor(area);
+        copy.CampSpawns = NorthCampaign.Camp(area, copy.Stops[^1]);
         return copy;
     }
 
+    internal bool HasCamp => AreaIndex < AreaCount - 1 || NorthCampaign.HasCamp(AreaIndex);
     public int StageNumber => IsRift ? AreaIndex : AreaIndex * 2 + 1;
     public string DayPalette => IsRift ? "1" : StageNumber.ToString(CultureInfo.InvariantCulture);
     public string BossPalette => IsRift ? "101" : (100 + StageNumber).ToString(CultureInfo.InvariantCulture);

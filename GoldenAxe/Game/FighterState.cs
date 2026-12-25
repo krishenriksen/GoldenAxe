@@ -40,5 +40,6 @@ internal enum FighterState
     Magic,
     Respawning,
     Gone,
-    Quaking
+    Quaking,
+    Channeling
 }
