@@ -37,6 +37,7 @@ internal sealed class PaintedStage
     private readonly int m_width;
     private readonly bool m_browser;
     private readonly int m_area;
+    private readonly int m_length;
     private (int X, int Y, bool Camp)? m_last;
     private readonly SKColor[][] m_sources = new SKColor[2][];
     private SKColor[] m_road;
@@ -49,9 +50,10 @@ internal sealed class PaintedStage
     public int ShiftX { get; set; }
     public int ShiftY { get; set; }
 
-    internal PaintedStage(int area, int width, bool browser)
+    internal PaintedStage(ArcadeData data, int width, bool browser)
     {
-        m_area = area;
+        m_area = data.AreaIndex;
+        m_length = data.Stops[^1] - 4096 + ArcadeData.Width;
         m_width = width;
         m_browser = browser;
         Panels = new StagePanel[2];
@@ -69,6 +71,12 @@ internal sealed class PaintedStage
         Array.Clear(m_blend);
         Count = 0;
         Crossing = null;
+        if (RiftCampaign.Includes(m_area))
+        {
+            Panels[Count++] = new StagePanel(m_area, -u, 0, m_length, ArcadeData.Height, 0, 0, 0);
+            Array.Fill(m_blend, 255);
+            return;
+        }
         if (camp)
         {
             for (int x = 0; x < m_width; x += s_camp.Width)

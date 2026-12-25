@@ -1,8 +1,15 @@
+import {shockwave} from './rift.js';
 import {drawEffect} from './effects.js';
 // Measure the opaque ink once per cell. The game supplies the destination
 // from the original animation's projected bounds, including airborne offsets.
 const grids=[[7,3],[8,3],[8,3],[9,3],[9,6],[9,5],[9,6],[12,3],
-  [6,8],[8,6],[8,6],[9,6],[8,8],[7,5],[8,6],[8,6],[8,5],[8,6],[2,2],[7,8]];
+  [6,8],[8,6],[8,6],[9,6],[8,8],[7,5],[8,6],[8,6],[8,5],[8,6],[2,2],[7,8],[6,3]];
+// Outstretched weapons use part of the gap before the recoil pose.
+const riftEdges=[
+  [0,280,575,860,1229,1465,1774],
+  [0,280,575,859,1213,1451,1774],
+  [0,280,568,858,1205,1466,1774]
+];
 const atlases=[];
 export function measurePoses(images){
   const canvas=document.createElement('canvas');
@@ -15,8 +22,10 @@ export function measurePoses(images){
     const pixels=ctx.getImageData(0,0,width,height).data;
     for(let row=0;row<rows;row++){
       for(let col=0;col<columns;col++){
-        const x0=Math.floor(col*width/columns),x1=Math.floor((col+1)*width/columns);
-        const y0=Math.floor(row*height/rows),y1=Math.floor((row+1)*height/rows);
+        const edges=index===20?riftEdges[row]:null;
+        const x0=edges?edges[col]:Math.floor(col*width/columns),x1=edges?edges[col+1]:Math.floor((col+1)*width/columns);
+        const top=edges?[0,289,581,887]:null;
+        const y0=top?top[row]:Math.floor(row*height/rows),y1=top?top[row+1]:Math.floor((row+1)*height/rows);
         let l=x1,t=y1,r=x0,b=y0;
         for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
           if(pixels[(y*width+x)*4+3]<128)continue;
@@ -94,8 +103,8 @@ export function drawActors(ctx,v,width,heap){
     const src=atlas?.cells[row*atlas.columns+col];
     const x=v[j+3]+v[j+5]/2, y=v[j+4], h=v[j+6];
     // Limit horizontal distortion when the painted weapon differs from the original.
-    const actor=src && (sheet<17 || sheet===19);
-    const natural=src && sheet<17?src.w*h/src.h:v[j+5];
+    const actor=src && (sheet<17 || sheet>=19);
+    const natural=actor && sheet!==19?src.w*h/src.h:v[j+5];
     const w=Math.min(natural*1.14,Math.max(natural*.88,v[j+5]));
     if(x+w/2<=0 || x-w/2>=width)continue;
     ctx.save();
@@ -115,9 +124,10 @@ export function drawActors(ctx,v,width,heap){
     }
     if(cut)ctx.clip('evenodd');
     ctx.globalAlpha=v[j+8]/255;
+    const flags=v[j+9];
+    if(sheet===20 && flags>>>16)shockwave(ctx,x-(col===3?dir*12:0),y,(flags>>>16)-1,v[16],v[17]);
     ctx.translate(x,y);
     ctx.scale(dir,1);
-    const flags=v[j+9];
     if(sheet<0){
       if(sheet===-3 || (sheet===-1 && row===517)){
         ctx.scale(w/8,h/9);
@@ -147,7 +157,7 @@ export function drawActors(ctx,v,width,heap){
         ctx.restore();
       }
     }
-    const stone=((flags>>>8)&255)/255,palette=flags>>>16;
+    const stone=((flags>>>8)&255)/255,palette=sheet===20?0:flags>>>16;
     const filters=[];
     if(palette===0x44)filters.push('hue-rotate(148deg) saturate(1.7)');
     if(palette===0x3c)filters.push('hue-rotate(-94deg)');
@@ -268,6 +278,16 @@ export function drawHud(ctx,portraits,v,width){
   ctx.save();
   ctx.globalAlpha=v[34]/255;
   type(ctx,'STAGE '+v[35],15,24,13.5);
+  if(v[15]>0){
+    ctx.save();
+    ctx.textAlign='center';
+    type(ctx,'FORGE BULL',width/2,40,7);
+    inset(ctx,width/2-49,42,98,5);
+    const length=96*v[15]/1000;
+    metal(ctx,width/2-48,43,length,3,Math.min(.7,length/2),
+      gradient(ctx,43,3,['#fff0ac','#ff6621','#980e08']));
+    ctx.restore();
+  }
   if(v[38]===3)type(ctx,'LIVES '+v[36],16,11,9);
   if(v[38]===2)type(ctx,'LIVES '+v[36],width/2-18,211,9);
   for(let i=0;i<v[38];i++){

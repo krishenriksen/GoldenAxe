@@ -284,6 +284,20 @@ internal sealed class Game
 
     public Game ContinueIn(ArcadeData nextArea)
     {
+        if (nextArea.IsRift)
+        {
+            var party = Players.Select(p => Array.IndexOf(HeroDefinition.All, p.Character)).ToArray();
+            var onward = new Game(nextArea, party[0], m_random, difficulty: Difficulty, partners: party[1..]) { ViewWidth = ViewWidth };
+            bool landing = nextArea.AreaIndex == RiftCampaign.Strand;
+            if (!landing) onward.Lives = Lives;
+            foreach (var player in onward.Players)
+            {
+                var old = Players[player.PlayerIndex];
+                if (!landing) player.Health = Math.Min(HeroHealthLimit, old.Health + HealthPerSlot);
+                player.Potions = Math.Min(player.Character.PotionCapacity, old.Potions + (landing ? 2 : 1));
+            }
+            return onward;
+        }
         if (Players.Length == 1) return StartFrom(CreateCheckpoint(), nextArea, m_random);
         var partners = Players.Skip(1).Select(player => Array.IndexOf(HeroDefinition.All, player.Character)).ToArray();
         var next = new Game(nextArea, Array.IndexOf(HeroDefinition.All, Character), m_random,
@@ -314,7 +328,7 @@ internal sealed class Game
 
     public void StartCamp()
     {
-        if (!Complete || IsCamp || AreaIndex == ArcadeData.AreaCount - 1)
+        if (!Complete || IsCamp || AreaIndex >= ArcadeData.AreaCount - 1)
             return;
         CameraX = 4096 - 7 - m_data.Stops[^1];
         var bedsidePotions = Difficulty == Difficulty.Easy ? 0 : Potions <= 1 ? Potions : m_random.Next(1, Math.Min(3, Potions) + 1);
@@ -740,6 +754,11 @@ internal sealed class Game
 
     internal void Spawn(SpawnDefinition spawn)
     {
+        if (m_data.IsRift)
+        {
+            RiftCampaign.Spawn(this, spawn);
+            return;
+        }
         if (IsCamp)
             spawn = spawn with { Z = spawn.Z + Camp.DepthOffset };
         switch (spawn.Routine)
@@ -1101,6 +1120,44 @@ internal sealed class Game
         }
         var dx = target.X - actor.X;
         var dz = target.Z - actor.Z;
+        if (m_data.IsRift && actor.IsFree && target.Vulnerable &&
+            actor.Age >= actor.NextSpecial && Math.Abs(dx) > 0)
+        {
+            var direction = Math.Sign(dx);
+            if (actor.Kind == ActorKind.ReefRaider && Math.Abs(dx) is >= 52 and <= 100 && Math.Abs(dz) < 6)
+            {
+                actor.NextSpecial = actor.Age + 160;
+                actor.Facing = direction;
+                actor.Vx = actor.Vy = 0;
+                actor.SetState(FighterState.Dashing, actor.Moves.Dash, true);
+                return default;
+            }
+            if (actor.Kind == ActorKind.ThornWraith && Math.Abs(dx) > 72)
+            {
+                // Step through the veil to the far side, leaving a short opening.
+                var behind = target.X + direction * 53;
+                if (behind > Progress + 12 && behind < Progress + 305 &&
+                    Ground(behind, target.Z) == actor.Y &&
+                    !Actors.Any(a => a != actor && Math.Abs(a.X - behind) < 18 && Math.Abs(a.Z - target.Z) < 10))
+                {
+                    AddLandingDust(actor);
+                    actor.X = behind;
+                    actor.Z = target.Z;
+                    actor.Facing = -direction;
+                    actor.NextSpecial = actor.Age + 210;
+                    actor.Cooldown = 28;
+                    AddLandingDust(actor);
+                    return default;
+                }
+            }
+            if (actor.Kind == ActorKind.ForgeBull && dx * dx + dz * dz < 72 * 72)
+            {
+                actor.Facing = direction;
+                actor.NextSpecial = actor.Age + (actor.Health * 2 <= actor.BossHealthLimit ? 135 : 185);
+                actor.SetState(FighterState.Quaking, actor.Moves.Idle);
+                return default;
+            }
+        }
         if (TryStartBrotherChuckle(actor, target, dx, dz))
             return default;
         return AssignedMeleeInput(actor, target, dx, dz);
@@ -1393,6 +1450,25 @@ internal sealed class Game
 
     private void UpdateFighter(Fighter actor, GameInput input)
     {
+        if (actor.State == FighterState.Quaking)
+        {
+            if (actor.StateTicks == RiftCampaign.QuakeTick)
+            {
+                EmitSound(ArcadeSound.Hammer, actor);
+                AddLandingDust(actor);
+                foreach (var hero in Players)
+                {
+                    var dx = hero.X - actor.X;
+                    var dz = hero.Z - actor.Z;
+                    if (hero.Vulnerable && Math.Abs(hero.Y - Ground(hero.X, hero.Z)) < 3 &&
+                        dx * dx + dz * dz <= RiftCampaign.QuakeRadius * RiftCampaign.QuakeRadius)
+                        Hit(actor, hero, 6, true);
+                }
+            }
+            if (actor.StateTicks >= RiftCampaign.QuakeTick + 24)
+                actor.SetState(FighterState.Idle, actor.Moves.Idle);
+            return;
+        }
         if (actor.Rider is { IsHero: true } rider && actor.IsFree && input.Dismount)
         {
             actor.Rider = null;
@@ -1879,7 +1955,7 @@ internal sealed class Game
                 return;
             }
             // The brothers choose a single hammer blow by distance.
-            var swing = actor.Kind == ActorKind.BadBrother
+            var swing = actor.Kind is ActorKind.BadBrother or ActorKind.ForgeBull
                 ? distance switch { < 32 => 0, <= 40 => 1, _ => 2 }
                 : actor.Combo % actor.Moves.Attacks.Length;
             if (actor.Kind == ActorKind.Knight && distance >= 52)
@@ -1902,6 +1978,9 @@ internal sealed class Game
         var speed = actor.IsHero || actor.Rider != null ? 1.5 : actor.Kind switch
         {
             ActorKind.BadBrother => 0.5,
+            ActorKind.ForgeBull => 0.65,
+            ActorKind.ThornWraith => 1.15,
+            ActorKind.ReefRaider => 0.95,
             ActorKind.Knight or ActorKind.DeathAdder => 1,
             _ => actor.Moves.WalkSpeed
         };
@@ -2250,7 +2329,7 @@ internal sealed class Game
 
     private bool TryGrab(Fighter actor)
     {
-        var victim = Actors.FirstOrDefault(a => a.Kind is ActorKind.Heninger or ActorKind.Longmoan or ActorKind.Amazon or ActorKind.Skeleton &&
+        var victim = Actors.FirstOrDefault(a => a.Kind is ActorKind.Heninger or ActorKind.Longmoan or ActorKind.Amazon or ActorKind.Skeleton or ActorKind.ReefRaider or ActorKind.ThornWraith &&
             a.Vulnerable && (a.IsFree || a.State == FighterState.Hurt) &&
             (a.X - actor.X) * actor.Facing > 4 && (a.X - actor.X) * actor.Facing < 22 &&
             Math.Abs(a.Z - actor.Z) < 6 && Math.Abs(a.Y - actor.Y) < 8);
@@ -2613,9 +2692,9 @@ internal sealed class Game
             "gilius" => ArcadeSound.GiliusDeath,
             _ => ArcadeSound.AxDeath
         },
-        ActorKind.Heninger => ArcadeSound.HeningerDeath,
+        ActorKind.Heninger or ActorKind.ReefRaider => ArcadeSound.HeningerDeath,
         ActorKind.Longmoan => ArcadeSound.LongmoanDeath,
-        ActorKind.Amazon => ArcadeSound.AmazonDeath,
+        ActorKind.Amazon or ActorKind.ThornWraith => ArcadeSound.AmazonDeath,
         ActorKind.Skeleton => ArcadeSound.SkeletonDeath,
         _ => ArcadeSound.BossDeath
     };

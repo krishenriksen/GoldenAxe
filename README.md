@@ -8,9 +8,21 @@ As a kid I loved this game, literally spending hours watching people play at the
 
 This branch restores the opening seal, gold title emblem and rotating skeleton-hand selector in HD. The original title animation blends into the new painting. The forest has a sunlit stone path and moving shadows that follow each pose.
 
-The browser draws the stage, magic tiers, bottles, health segments, lives and portraits at display resolution. The [graphics audit](GRAPHICS.md) covers the painted characters, mounts, spells and scenery across all nine stages. The game still uses its original animation scripts, collision map and combat timing.
+The browser draws the stage, magic tiers, bottles, health segments, lives and portraits at display resolution. The [graphics audit](GRAPHICS.md) covers the painted characters, mounts, spells and scenery across the original nine stages and the new island campaign.
 
 ![Tyris rides a red dragon and fires at an enemy in the forest](img/dragon-ride.webp)
+
+## Beyond the victory album
+
+In the browser, finish Stage 9 and let the victory album play or skip it. The island map opens automatically in solo and online co-op. Press **S** to advance the story. Your party keeps its heroes and difficulty, starts the crossing with full health and two spare lives, and gains two potions per hero up to capacity.
+
+| Stage | What to watch for |
+| --- | --- |
+| 10 · Glass Strand | Reef Raiders rush down your lane. Step toward the shore or the water to dodge. |
+| 11 · Thorn Vault | Thorn Wraiths can slip behind you. Turn and strike while they recover. |
+| 12 · Cinder Foundry | Watch the Forge Bull’s warning circle. Jump before the bright ring reaches the edge, or move outside it. |
+
+Each crossing between island stages restores one health segment and one potion per hero. Enemy health scales with party size. In solo play, F5 saves the start of the current island stage and F9 restores it. The epilogue returns solo players to the title and ends the online room. The desktop campaign and browser demo retain their original ending.
 
 ## What I added
 

@@ -2,10 +2,11 @@
 // Composite at display resolution so the backdrop never goes through the sprite palette.
 import {drawHud,drawActors,measurePoses} from './detail.js';
 import {drawSurf} from './surf.js';
+import {voyage,riftAir} from './rift.js';
 import {parchment} from './parchment.js';
 const paper=new Image();
 paper.src='art/parchment.jpg';
-const [quay,ledge,village,eagle,harbor,camps]=['quay','map0','early','late','harbor','camps'].map(file=>{
+const [quay,ledge,village,eagle,harbor,camps,rift,chart]=['quay','map0','early','late','harbor','camps','rift','rift-map'].map(file=>{
   const img=new Image();
   img.src='art/'+file+'.jpg';
   return img;
@@ -14,13 +15,13 @@ const detail=document.getElementById('detail').getContext('2d');
 const images = [
   'forest.jpg', 'realms.jpg', 'intro.jpg', 'title.jpg', 'select.jpg', 'figures.png', 'ground.jpg',
   'walk.png', 'strikes.png', 'enemies.png', 'combos.png', 'recovery.png', 'running.png', 'special.png', 'throws.png',
-  'beasts.png', 'saddles.png', 'amazon.png', 'giants.png', 'bones.png', 'armor.png', 'warlord.png', 'town.png', 'others.png', 'spells.png', 'summon.png', 'finale.png'
+  'beasts.png', 'saddles.png', 'amazon.png', 'giants.png', 'bones.png', 'armor.png', 'warlord.png', 'town.png', 'others.png', 'spells.png', 'summon.png', 'finale.png','rift-foes.png'
 ].map(name => {
   const img = new Image();
   img.src = 'art/' + name;
   return img;
 });
-export const ready = Promise.all([...images,quay,ledge,village,eagle,harbor,camps,paper].map(img => img.decode())).then(()=>measurePoses(images.slice(7)));
+export const ready = Promise.all([...images,quay,ledge,village,eagle,harbor,camps,paper,rift,chart].map(img => img.decode())).then(()=>measurePoses(images.slice(7)));
 const background=document.getElementById('landscape').getContext('2d',{alpha:false});
 let lastPainting = '', raster, pixels;
 
@@ -108,13 +109,14 @@ export function present(ctx, game, runtime, src, width){
   const ptr=game.Presentation();
   const view=new Int32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,72+128*10);
   const card=view[0], opacity=view[1]/255;
-  const map=card===4;
+  const map=card===4 || card===5;
   const key=card+':'+(card?view.subarray(0,map?4:18):view.subarray(7,34)).join()+':'+background.canvas.width+':'+background.canvas.height;
   if(key!==lastPainting){
     // Fade the original orbiting letters away once the HD wordmark is in place.
     ctx.canvas.style.opacity=map ? opacity : card===2 ? 1-opacity : card ? 0 : 1;
     background.canvas.style.opacity=map || card===1 || card===3 ? opacity : 1;
-    if(map)parchment(background,paper,view,width);
+    if(card===5)voyage(background,chart,view,width);
+    else if(map)parchment(background,paper,view,width);
     else if(card)menu(background,view,width);
     else landscape(background,view,width);
     lastPainting=key;
@@ -124,6 +126,7 @@ export function present(ctx, game, runtime, src, width){
   detail.setTransform(scale,0,0,detail.canvas.height/224,0,0);
   detail.clearRect(0,0,width,224);
   if(!card){
+    if(view[18] && view[20]>=10)riftAir(detail,view);
     if(view[7])drawReflections(detail,view,width);
     if(view[70])drawActors(detail,view,width,runtime.Module.HEAPU8);
     if(view[3])drawSurf(detail,view,width);
@@ -148,6 +151,14 @@ function landscape(ctx,view,width){
   }
   for(let i=0;i<view[18];i++){
     const [art,x,y,w,h,ground,pct]=view.subarray(20+i*7,27+i*7);
+    if(art>=10){
+      const row=art-10,top=[0,342,683][row],bottom=[341,682,1024][row];
+      const horizon=[183,537,861][row];
+      // Keep every back lane on solid ground despite the different shorelines.
+      ctx.drawImage(rift,0,top+2,rift.width,horizon-top-2,x,y,w,124.25);
+      ctx.drawImage(rift,0,horizon,rift.width,bottom-horizon-2,x,y+124,w,h-124);
+      continue;
+    }
     if(art===4){
       ctx.drawImage(harbor,x,y,w,h);
       continue;

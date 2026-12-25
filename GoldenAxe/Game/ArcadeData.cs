@@ -63,17 +63,33 @@ internal sealed class ArcadeData
     public TileLayer Background { get; }
     public TileLayer Sky { get; }
     public int[] SkyScrollX { get; }
-    public byte[] HeightMap { get; }
-    public SpawnDefinition[] Spawns { get; }
+    public byte[] HeightMap { get; private set; }
+    public SpawnDefinition[] Spawns { get; private set; }
     public SpawnDefinition[] CampSpawns { get; }
-    public int[] Stops { get; }
+    public int[] Stops { get; private set; }
     public double[][] Parallax { get; }
-    public int InitialCameraX { get; }
-    public int CameraY { get; }
-    public int AreaIndex { get; }
-    public int StageNumber => AreaIndex * 2 + 1;
-    public string DayPalette => StageNumber.ToString(CultureInfo.InvariantCulture);
-    public string BossPalette => (100 + StageNumber).ToString(CultureInfo.InvariantCulture);
+    public int InitialCameraX { get; private set; }
+    public int CameraY { get; private set; }
+    public int AreaIndex { get; private set; }
+    internal bool IsRift => RiftCampaign.Includes(AreaIndex);
+    // The new stages share the first area's animation tables and palette.
+    // Replace the world geometry and encounters without mutating that area.
+    internal ArcadeData RiftArea(int area)
+    {
+        if (AreaIndex != 0) throw new InvalidOperationException();
+        var copy = (ArcadeData)MemberwiseClone();
+        copy.AreaIndex = area;
+        copy.InitialCameraX = -7;
+        copy.CameraY = RiftCampaign.CameraY;
+        copy.Stops = RiftCampaign.Stops(area);
+        copy.Spawns = RiftCampaign.Waves(area, copy.Stops);
+        copy.HeightMap = RiftCampaign.Floor(area);
+        return copy;
+    }
+
+    public int StageNumber => IsRift ? AreaIndex : AreaIndex * 2 + 1;
+    public string DayPalette => IsRift ? "1" : StageNumber.ToString(CultureInfo.InvariantCulture);
+    public string BossPalette => IsRift ? "101" : (100 + StageNumber).ToString(CultureInfo.InvariantCulture);
     public int? ForestPaletteTrigger => m_forestPaletteSteps.Length == 0 ? null : m_forestPaletteSteps[0].Progress;
 
     public (byte[] Pens, byte[] Previous, byte Opacity) DayTilePalette(int elapsedTicks)
@@ -140,6 +156,7 @@ internal sealed class ArcadeData
 
     public (int Low, int High) CameraRange(double cameraX, bool extendLower = true)
     {
+        if (IsRift) return (CameraY, CameraY);
         var column = (int)Math.Floor(cameraX / 8);
         var sampled = CameraPath.OrderBy(p => Math.Abs(p.Key - column)).First().Value;
         if (!extendLower)

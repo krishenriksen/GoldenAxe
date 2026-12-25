@@ -31,6 +31,7 @@ internal static partial class Port
 
     // Card, opacity and subtitle/difficulty, followed by three back-to-front figures.
     // In gameplay, 3..6 describe the surf and 7..14 the terrain panorama and fade.
+    // The Forge Bull health and shock wave timing and radius occupy 15..17.
     // Slots 18..33 describe the painting, 34..69 the HUD, and 70 onward the actor list.
     static readonly int[] view = GC.AllocateArray<int>(72 + FighterArtwork.Limit * 10, pinned: true);
     [JSExport] public static unsafe int Presentation()
@@ -39,6 +40,12 @@ internal static partial class Port
         view[0] = (int)card;
         view[3] = 0;
         view[1] = (int)Math.Round(opacity * 255);
+        if (game.Crossing is { } voyage)
+        {
+            view[2] = voyage.Page;
+            view[3] = (int)(voyage.Time * 60);
+            fixed (int* p = view) return (int)p;
+        }
         if (game.Parchment is { } map)
         {
             view[2] = game.MapIndex;
@@ -92,7 +99,7 @@ internal static partial class Port
                 view[j+3] = panel.Width;
                 view[j+4] = panel.Height;
                 view[j+5] = panel.Horizon;
-                view[j+6] = PaintedStage.Skyline[panel.Art];
+                view[j+6] = RiftCampaign.Includes(panel.Art) ? 0 : PaintedStage.Skyline[panel.Art];
             }
         }
         var scene = game.DisplayGame;
@@ -105,7 +112,15 @@ internal static partial class Port
             view[4] = game.Surf.Age;
             view[5] = game.Surf.Top;
             view[6] = game.Surf.Scroll;
-            view[35] = scene.AreaIndex * 2 + (scene.IsCamp ? 2 : 1);
+            view[15] = 0;
+            if (scene.AreaIndex == RiftCampaign.Foundry)
+            {
+                foreach (var actor in scene.Actors)
+                    if (actor.BossHealthLimit > 0) view[15] = actor.Health * 1000 / actor.BossHealthLimit;
+            }
+            view[16] = RiftCampaign.QuakeTick;
+            view[17] = RiftCampaign.QuakeRadius;
+            view[35] = RiftCampaign.Includes(scene.AreaIndex) ? scene.AreaIndex : scene.AreaIndex * 2 + (scene.IsCamp ? 2 : 1);
             view[36] = scene.Lives;
             view[37] = scene.HeroHealthSlots;
             view[38] = scene.Players.Length;

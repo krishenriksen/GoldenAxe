@@ -40,6 +40,8 @@ internal sealed class Fighter
     public bool WaitingUnderMound => State == FighterState.Emerging && SpawnParameter != 0;
     public double ChargeAttackX;
     public bool ChargeJump;
+    public int NextSpecial;
+    public int BossHealthLimit;
     public int NextChuckleAge = -1;
     public SpawnDefinition EntranceDoor;
     public int PetrifiedTick;
@@ -58,7 +60,7 @@ internal sealed class Fighter
     public FighterState State { get; private set; }
     public HashSet<int> Struck { get; } = [];
     public bool CombatKnockback;
-    public bool IsEnemy => Kind is ActorKind.Heninger or ActorKind.Longmoan or ActorKind.BadBrother or ActorKind.Amazon or ActorKind.Knight or ActorKind.Skeleton or ActorKind.DeathAdder;
+    public bool IsEnemy => Kind is ActorKind.ReefRaider or ActorKind.ThornWraith or ActorKind.ForgeBull or ActorKind.Heninger or ActorKind.Longmoan or ActorKind.BadBrother or ActorKind.Amazon or ActorKind.Knight or ActorKind.Skeleton or ActorKind.DeathAdder;
     public bool IsGone => State is FighterState.Gone or FighterState.Petrified;
     public bool Vulnerable => Kind is not (ActorKind.Flame or ActorKind.Fireball or ActorKind.Lightning or ActorKind.LightningCharge or ActorKind.Campfire or ActorKind.CampPotion or ActorKind.Food or ActorKind.Potion) && Health > 0 && Invulnerable == 0 && Mount == null && State is not (FighterState.Emerging or FighterState.Entering or FighterState.Sleeping or FighterState.Collapsing or FighterState.Flying or FighterState.Down or FighterState.GettingUp or FighterState.Dying or FighterState.Held or FighterState.Respawning or FighterState.Gone or FighterState.Magic);
     public int HurtDuration => Moves.FollowUpHurt == 0 ? 18 : Animation.ScriptTicks;

@@ -15,12 +15,17 @@ The browser combines a cached background painting, the game’s lighting and ter
 | 7 | Eagle feathers, stepped paths, timber walkway and skeleton mounds | Check emerging skeletons on each elevation and the sky during flight. |
 | 8 | High castle terrace camp | Check the back lane and the edges of ultrawide views. |
 | 9 | Eagle head, eye, sea, bridge, ramparts, boss transformation and rescue | Check the chain positions and axe impact during the final sequence. |
+| 10 | Glass Strand, lighthouse, crystal coast and shipwreck | Check glints along the tide line and the raiders’ forward lunges. |
+| 11 | Thorn Vault, moonlit gate, waterfalls and drifting lights | Check the approach to the arch and the wraiths’ flank move. |
+| 12 | Cinder Foundry, iron chains, ember drift and the forge | Check the slam warning against the grounded hit area and the boss meter in co-op. |
 
 ## Story maps
 
 The four story screens and the victory album share a new parchment painting. The browser draws each red route as a vector path and reveals it under the quill using the arcade ink tiles. The narration uses the original line breaks and reveal times. The desktop game and custom map recordings keep their original artwork.
 
 To check the sequence, watch the turtle appear on the second map and the eagle on the fourth. Pause during the quill animation, then resume and skip. After the rescue, check that the photos land over the parchment and fade with it.
+
+The island has its own illustrated map with three animated route segments and an epilogue. Its three panoramas share a texture, with each horizon aligned to the rear of the walkable lane. The three enemy designs use six painted poses apiece, with existing combat scripts for body bounds and recovery. Their special moves run on the simulation clock.
 
 ## Fighters and effects
 

@@ -139,7 +139,7 @@ internal sealed partial class ArcadeRenderer
         }
         var backgroundX = (int)Math.Floor(u * m_data.Parallax[0][0] + m_data.Parallax[0][1]);
         var backgroundY = (int)(v * m_data.Parallax[1][0] + m_data.Parallax[1][1]);
-        CheckBottomScenery(game, (int)u, v, backgroundX, backgroundY);
+        if (!m_data.IsRift) CheckBottomScenery(game, (int)u, v, backgroundX, backgroundY);
         m_surfaces = null;
         if (effects && tint == null && !showTerrainShade && effectOpacity != 0)
         {
@@ -148,7 +148,7 @@ internal sealed partial class ArcadeRenderer
             m_surfaces = screen.BeginScenery(screen.Palette[m_data.White].R, BrowserPresentation);
             if (m_paintedWidth != screen.Width)
             {
-                m_painting = new PaintedStage(game.AreaIndex, screen.Width, BrowserPresentation);
+                m_painting = new PaintedStage(m_data, screen.Width, BrowserPresentation);
                 m_paintedWidth = screen.Width;
             }
             m_painting.Prepare((int)u, v, game.IsCamp, effectOpacity);
@@ -189,7 +189,7 @@ internal sealed partial class ArcadeRenderer
                 Sprite(screen, eye.Frame, eye.Palette, eye.X - (int)u - frame.Ox, eye.Y - v - frame.Oy, false);
         }
         ProfileStage?.Invoke("scenery");
-        if (showTerrainShade || effects && !game.IsCamp && effectOpacity != 0)
+        if (!m_data.IsRift && (showTerrainShade || effects && !game.IsCamp && effectOpacity != 0))
         {
             if (m_terrainShading?.Width != screen.Width)
                 m_terrainShading = new TerrainShading(m_data, screen.Width);
@@ -217,7 +217,7 @@ internal sealed partial class ArcadeRenderer
             screen.SmokeColor = tint ?? CampSmokeColor;
             screen.SmokeOpacity = effectOpacity;
             dustTints = SampleLandingDustTints(screen, game);
-            if (m_surfaces != null)
+            if (m_surfaces != null && !m_data.IsRift)
                 DrawSceneryEffects(screen, game, (int)u, v);
             DrawFireballHeatHaze(screen, game);
             GroundFog.Draw(screen, game, m_data.CameraY, tint, effectOpacity);
@@ -456,7 +456,7 @@ internal sealed partial class ArcadeRenderer
             DrawGoPrompt(screen);
         DrawFeathers(screen, game);
         const int stageClearDelayTicks = 60;
-        if (game.GameOver || game.Complete && !game.IsCamp && game.AreaIndex < ArcadeData.AreaCount - 1 &&
+        if (game.GameOver || game.Complete && !game.IsCamp && game.AreaIndex != ArcadeData.AreaCount - 1 &&
             game.EndStateTicks >= stageClearDelayTicks)
         {
             var message = game.GameOver ? "GAME OVER" : "STAGE CLEAR";
@@ -1806,6 +1806,7 @@ internal sealed partial class ArcadeRenderer
     private void Layer(PixelScreenData screen, TileLayer layer, int u, int v, byte[] palette, bool high, bool opaque,
         bool wrap = false, bool skipSky = false, byte[] previousPalette = null, byte opacity = 255)
     {
+        if (m_data.IsRift) return;
         var lights = m_surfaces == null || wrap ? null : m_scenery.Plane(layer);
         var layerWidth = layer.Width * 8;
         var layerHeight = layer.Height * 8;
@@ -1916,6 +1917,26 @@ internal sealed partial class ArcadeRenderer
 
     private bool CanPresent => BrowserPresentation && m_surfaces != null && Poses.Count < FighterArtwork.Limit;
 
+    private (int Row, int Column, int Width, int Height) RiftPose(Fighter actor)
+    {
+        int row = actor.Kind switch { ActorKind.ReefRaider => 0, ActorKind.ThornWraith => 1, _ => 2 };
+        int column = actor.State switch
+        {
+            FighterState.Walking => actor.Age / 9 % 2,
+            FighterState.Attacking => m_data.Attacks.TryGetValue(actor.Animation.Address, out var attack) &&
+                actor.Animation.Index >= attack[2] ? 3 : 2,
+            FighterState.Quaking => actor.StateTicks < RiftCampaign.QuakeTick ? 2 : 3,
+            FighterState.Dashing or FighterState.Jumping => 3,
+            FighterState.Hurt or FighterState.Held or FighterState.Flying or FighterState.Collapsing => 4,
+            FighterState.Down or FighterState.Dying or FighterState.Petrified => 5,
+            _ => 0
+        };
+        int height = actor.BossHealthLimit > 0 ? 98 : row == 2 ? 85 : row == 1 ? 64 : 66;
+        if (column == 5) return (row, column, height + 5, height * 2 / 5);
+        if (column == 3) return (row, column, height * 6 / 5, height * 7 / 8);
+        return (row, column, height * 4 / 5, height);
+    }
+
     private bool TryPose(PixelScreenData screen, Game game, Fighter actor, int frame, double x, double y,
         bool flip, byte opacity, bool struck)
     {
@@ -1923,6 +1944,23 @@ internal sealed partial class ArcadeRenderer
         if (actor.Kind is ActorKind.Flame or ActorKind.Fireball or ActorKind.Lightning or ActorKind.LightningCharge
             or ActorKind.Campfire or ActorKind.Potion or ActorKind.CampPotion or ActorKind.Food)
             return TryEffect(screen, frame, actor.Palette, x, y, flip, opacity, actor.Kind);
+        if (m_data.IsRift && actor.IsEnemy)
+        {
+            var point = game.ProjectView(actor.X, actor.Z, actor.Y);
+            var (row, column, w, h) = RiftPose(actor);
+            var offset = column == 3 ? actor.Facing * 12 : 0;
+            var rect = new System.Drawing.Rectangle((int)point.X - w / 2 + offset + m_shake.X,
+                (int)point.Y - h + m_shake.Y, w, h);
+            bool onFloor = Math.Abs(actor.Y - game.Ground(actor.X, actor.Z)) < 2;
+            int age = actor.State == FighterState.Petrified ? game.TickCount - actor.PetrifiedTick + game.EndStateTicks : 0;
+            // This sheet uses its own colors. Pass the slam clock in the palette slot.
+            int slam = actor.State == FighterState.Quaking ? actor.StateTicks + 1 : 0;
+            Poses.Add(new DisplayPose(new FighterArtwork(20, row, column), rect, actor.Facing,
+                (byte)(opacity * m_painting.Fade / 255), actor.Flash > 0, onFloor,
+                (byte)Math.Clamp(age * 255 / 120, 0, 255), struck, slam));
+            screen.MarkPose(Poses.Count);
+            return true;
+        }
         if (!(IsCharacter(actor) || actor.State == FighterState.Emerging) || !FighterArtwork.Find(frame, out var art))
             return false;
         var bounds = SpriteBounds(frame, x, y, flip);

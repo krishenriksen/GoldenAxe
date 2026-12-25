@@ -51,7 +51,7 @@ internal sealed class Campaign : IDisposable
     private double m_mapSeconds;
     private VictoryAlbum m_album;
     private double m_albumFadeAt = double.PositiveInfinity;
-    private bool ShowingAlbum => m_map != null && m_game.RescuingCaptives;
+    private bool ShowingAlbum => m_map != null && m_map is not RiftMap && m_game.RescuingCaptives;
     private double AlbumBrightness => Math.Clamp(1 - (m_mapSeconds - m_albumFadeAt) / 0.8, 0, 1);
     private PauseScreen m_pause = new();
     private readonly bool m_browser;
@@ -154,7 +154,9 @@ internal sealed class Campaign : IDisposable
         [Key.Left, Key.Right, Key.Up, Key.Down, Key.S, Key.LeftShift, Key.D, Key.A, Key.P];
     internal bool OnlineFinished { get; private set; }
 
-    internal enum Card { None, Intro, Title, Select, Map }
+    internal enum Card { None, Intro, Title, Select, Map, Rift }
+
+    internal RiftMap Crossing => m_map as RiftMap;
 
     internal ArcadeParchment Parchment => m_browser ? m_map as ArcadeParchment : null;
     internal int MapIndex => m_data.AreaIndex;
@@ -168,6 +170,7 @@ internal sealed class Campaign : IDisposable
     {
         get
         {
+            if (Crossing is { } crossing) return (Card.Rift, Math.Clamp(Math.Min(crossing.Time, RiftMap.Duration - crossing.Time) * 2, 0, 1));
             if (Parchment is { } map) return (Card.Map, map.Opacity * (ShowingAlbum ? AlbumBrightness : 1));
             if (m_introTicks > 0) return (Card.Intro, IntroBrightness);
             if (m_selection != null) return (Card.Select, m_selection.Brightness);
@@ -263,10 +266,12 @@ internal sealed class Campaign : IDisposable
             {
                 m_pixels = m_arcade;
                 m_map.Draw(m_pixels, null, double.PositiveInfinity);
+                var page = Crossing?.Page;
                 m_map.Dispose();
                 m_map = null;
                 m_keyboard.Clear();
-                FinishMap();
+                if (page.HasValue) FinishCrossing(page.Value);
+                else FinishMap();
                 return;
             }
         }
@@ -312,7 +317,7 @@ internal sealed class Campaign : IDisposable
                 }
                 else
                 {
-                    m_map = IArcadeMap.Load(m_data);
+                    m_map = m_data.IsRift ? new RiftMap(m_data.AreaIndex - RiftCampaign.Strand + 1) : IArcadeMap.Load(m_data);
                     if (m_map == null)
                         FinishMap();
                     else
@@ -409,25 +414,41 @@ internal sealed class Campaign : IDisposable
 
         pixels.SetPalette(GetFadePalette(fade));
         m_renderer.Draw(pixels, m_game, effectOpacity: (byte)(255 * fade / 30));
-        if (fade == 30) m_album.Consider(m_game, pixels, m_renderer);
+        if (fade == 30 && !m_data.IsRift) m_album.Consider(m_game, pixels, m_renderer);
     }
 
     private void FinishMap()
     {
         if (m_game.AreaIndex + 1 == m_areas.Length)
         {
+            if (m_browser && IsInteractive)
+            {
+                m_map = new RiftMap(0);
+                m_mapSeconds = m_accumulator = 0;
+            }
+            else StartCycle();
+            return;
+        }
+        LoadArea(m_game.AreaIndex + 1);
+        BeginArea(m_game.ContinueIn(m_data));
+    }
+
+    private void FinishCrossing(int page)
+    {
+        var area = RiftCampaign.Strand + page;
+        if (area > RiftCampaign.Foundry)
+        {
             StartCycle();
             return;
         }
-
-        LoadArea(m_game.AreaIndex + 1);
+        LoadArea(area);
         BeginArea(m_game.ContinueIn(m_data));
     }
 
     private void LoadCheckpoint()
     {
         // Read first, so a missing or damaged save leaves the current screen alone.
-        if (m_saveGame.Load() is not { } checkpoint)
+        if (m_saveGame.Load() is not { } checkpoint || !m_browser && RiftCampaign.Includes(checkpoint.Area))
             return;
         if (m_pause.Paused)
             m_audio?.SetPaused(false);
@@ -494,7 +515,8 @@ internal sealed class Campaign : IDisposable
 
     private void LoadArea(int area)
     {
-        m_data = m_areas[area] ??= new ArcadeData(ArcadeData.AssetDirectory, area);
+        m_data = RiftCampaign.Includes(area) ? m_areas[0].RiftArea(area) :
+            m_areas[area] ??= new ArcadeData(ArcadeData.AssetDirectory, area);
         m_renderer = new ArcadeRenderer(m_data) { BrowserPresentation = m_browser };
         m_fadePalettes = null;
     }

@@ -33,5 +33,8 @@ internal enum ActorKind
     Campfire,
     Skeleton,
     DeathAdder,
-    BodyPile
+    BodyPile,
+    ReefRaider,
+    ThornWraith,
+    ForgeBull
 }
