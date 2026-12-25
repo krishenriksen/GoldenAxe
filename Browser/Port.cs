@@ -37,10 +37,17 @@ internal static partial class Port
     // During northern boss fights, 8..12 carry the spell clock, center, impact and size.
     // Boss health and the Forge Bull shock wave timing and radius occupy 15..17.
     // Slots 18..33 describe the painting, 34..69 the HUD, and 70 onward the actor list.
-    static readonly int[] view = GC.AllocateArray<int>(72 + FighterArtwork.Limit * 10, pinned: true);
+    // Keep prompts and album data outside both the pose list and variable-length map data.
+    const int PromptOffset = 72 + FighterArtwork.Limit * 10;
+    static readonly int[] view = GC.AllocateArray<int>(PromptOffset + 4 + VictoryAlbum.PresentationSize, pinned: true);
     [JSExport] public static unsafe int Presentation()
     {
         var (card, opacity) = game.Artwork;
+        view[PromptOffset] = game.DisplayGame?.GoVisible == true ? 1 : 0;
+        view[PromptOffset + 1] = game.EndMessage;
+        view[PromptOffset + 2] = game.Paused ? 1 : 0;
+        view[PromptOffset + 3] = game.SavedOpacity;
+        game.WriteAlbum(view.AsSpan(PromptOffset + 4));
         view[0] = (int)card;
         view[3] = 0;
         view[1] = (int)Math.Round(opacity * 255);
@@ -53,7 +60,7 @@ internal static partial class Port
         if (game.Parchment is { } map)
         {
             view[2] = game.MapIndex;
-            map.WritePresentation(view.AsSpan(3));
+            map.WritePresentation(view.AsSpan(3, PromptOffset - 3));
             fixed (int* p = view) return (int)p;
         }
         view[2] = (int)Math.Round(AnimatedTitle.SubtitleOpacity(game.TitleTick) * 255);

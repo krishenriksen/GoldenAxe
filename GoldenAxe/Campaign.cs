@@ -47,6 +47,7 @@ internal sealed class Campaign : IDisposable
     private IArcadeMap m_map;
     private double m_mapSeconds;
     private VictoryAlbum m_album;
+    private System.Drawing.Rectangle m_photoCrop;
     private double m_albumFadeAt = double.PositiveInfinity;
     private bool ShowingAlbum => m_map != null && m_map is not RiftMap && m_game.RescuingCaptives;
     private double AlbumBrightness => Math.Clamp(1 - (m_mapSeconds - m_albumFadeAt) / 0.8, 0, 1);
@@ -151,6 +152,11 @@ internal sealed class Campaign : IDisposable
 
     internal ArcadeParchment Parchment => m_map as ArcadeParchment;
     internal int MapIndex => m_data.AreaIndex;
+    internal bool Paused => m_pause.Paused;
+    internal int EndMessage => DisplayGame == null ? 0 : m_renderer.EndMessage;
+    internal int SavedOpacity => CanSave ? (int)(255 * Math.Min(1, m_savedSeconds / 0.75)) : 0;
+    internal void WriteAlbum(Span<int> output) =>
+        m_album.WritePresentation(output, MapIndex, m_photoCrop, ShowingAlbum ? m_mapSeconds : -1, AlbumBrightness);
 
     internal HeroSelection Selection => m_selection;
     internal int TitleTick => (int)(m_titleSeconds.GetValueOrDefault() * 60);
@@ -212,12 +218,11 @@ internal sealed class Campaign : IDisposable
         if (m_savedSeconds <= 0)
             return;
         m_savedSeconds = Math.Max(0, m_savedSeconds - Math.Max(0, elapsed));
-        if (CanSave && m_savedSeconds > 0)
-            m_renderer.DrawSavedLabel(m_pixels, (byte)(255 * Math.Min(1, m_savedSeconds / 0.75)));
     }
 
     private void UpdateScene(double elapsed, bool render = true)
     {
+        m_photoCrop = default;
         var second = m_onlineControllers?[1].Read() ?? default;
         var third = m_onlineControllers?.Length == 3 ? m_onlineControllers[2].Read() : default;
         var pause = m_keyboard.TakePausePress();
@@ -369,12 +374,11 @@ internal sealed class Campaign : IDisposable
             var elapsed = ShowingAlbum ? Math.Min(6, m_mapSeconds) : m_mapSeconds;
             if (Parchment is { } map)
             {
-                // Only photos and the pause overlay go on the browser's action layer.
+                // The browser paints the map and develops the victory photos in HD.
                 map.SetTime(elapsed);
                 pixels.ClearBgraFrame();
             }
             else m_map.Draw(pixels, null, elapsed);
-            if (ShowingAlbum) m_album.Draw(pixels, m_mapSeconds, Parchment == null ? AlbumBrightness : 1);
             return;
         }
 
@@ -405,7 +409,8 @@ internal sealed class Campaign : IDisposable
 
         pixels.SetPalette(GetFadePalette(fade));
         m_renderer.Draw(pixels, m_game, effectOpacity: (byte)(255 * fade / 30));
-        if (fade == 30 && !m_data.IsRift) m_album.Consider(m_game, pixels, m_renderer);
+        if (fade == 30 && !m_data.IsRift && !m_pause.Paused)
+            m_photoCrop = m_album.Consider(m_game, pixels, m_renderer);
     }
 
     private void FinishMap()

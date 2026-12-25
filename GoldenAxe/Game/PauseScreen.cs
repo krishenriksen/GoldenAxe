@@ -79,7 +79,7 @@ internal sealed class PauseScreen
             renderer.Sprite(screen, CampRound.HopFrame(Paused ? phase : 1 - phase), 0x6d,
                 x, perch.Y - height, Paused ? m_direction < 0 : m_direction > 0);
         }
-        if (Paused)
+        if (Paused && !renderer.BrowserPresentation)
             renderer.DrawPauseLabel(screen, ink);
     }
 }

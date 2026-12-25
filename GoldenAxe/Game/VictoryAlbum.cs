@@ -1,15 +1,16 @@
 using System;
+using System.Drawing;
 
 namespace GoldenAxe;
 
-/// <summary>Keeps one character-focused photograph from each area of this campaign.</summary>
+/// <summary>Selects one character-focused photograph from each area of this campaign.</summary>
 internal sealed class VictoryAlbum
 {
     private const int Width = 92, Height = 68;
-    private readonly int[][] m_photos = new int[ArcadeData.AreaCount][];
+    internal const int PresentationSize = 3 + ArcadeData.AreaCount * 3;
     private readonly int[] m_scores = new int[ArcadeData.AreaCount];
-    private int[] m_frame;
-    private PixelScreenData m_capture;
+    private bool m_hasPhotos;
+    private int m_lastStage = -1, m_lastSample;
     private readonly (int X, int Y, double Angle)[] m_places = new (int, int, double)[ArcadeData.AreaCount];
 
     public VictoryAlbum(Random random = null)
@@ -20,19 +21,27 @@ internal sealed class VictoryAlbum
                 random.NextDouble() * 0.42 - 0.21);
     }
 
-    public void Consider(Game game, PixelScreenData screen, ArcadeRenderer renderer)
+    public Rectangle Consider(Game game, PixelScreenData screen, ArcadeRenderer renderer)
     {
-        if (game.TickCount % 4 != 0 || game.TickCount < 36 || game.Opening != null ||
-            game.GameOver || game.Complete || game.Hero.Health <= 0) return;
+        // A slower browser or co-op catch-up can miss every tick divisible by four.
+        // Sample the next available frame instead of requiring a particular tick.
+        int stage = game.AreaIndex * 2 + (game.IsCamp ? 1 : 0);
+        if (stage == m_lastStage && game.TickCount - m_lastSample < 4) return Rectangle.Empty;
+        m_lastStage = stage;
+        m_lastSample = game.TickCount;
+        if (game.TickCount < 36 || game.Opening != null ||
+            game.GameOver || game.Complete || game.MagicTargetsFlashing || game.Hero.Health <= 0 ||
+            game.Hero.Flash > 0 || ArcadeRenderer.ActorFade(game, game.Hero) < 1) return Rectangle.Empty;
 
         var hero = game.Hero;
         var feet = game.ProjectView(hero.X, hero.Z, hero.Y);
-        if (feet.X < 14 || feet.X > screen.Width - 14 || feet.Y is < 60 or > 210) return;
+        if (feet.X < 14 || feet.X > screen.Width - 14 || feet.Y is < 60 or > 210) return Rectangle.Empty;
         Fighter subject = null;
         double nearest = 96;
         foreach (var actor in game.Actors)
         {
-            if ((!actor.IsEnemy && actor.Kind != ActorKind.Thief) || actor.IsGone || actor.WaitingUnderMound) continue;
+            if ((!actor.IsEnemy && actor.Kind != ActorKind.Thief) || actor.IsGone ||
+                actor.Health <= 0 || actor.Flash > 0 || ArcadeRenderer.ActorFade(game, actor) < 1) continue;
             if (hero.Victim != null && actor != hero.Victim) continue;
             var point = game.ProjectView(actor.X, actor.Z, actor.Y);
             if (point.X < 12 || point.X > screen.Width - 12 || point.Y is < 55 or > 214) continue;
@@ -44,99 +53,60 @@ internal sealed class VictoryAlbum
         var score = subject == null ? 1 : 3;
         if (hero.State == FighterState.Attacking && subject != null) score += 3;
         if (hero.Mount != null) score += 4;
-        if (hero.State == FighterState.Throwing) score += 7;
-        if (game.MagicTargetsFlashing && subject != null) score += 8;
+        if (hero.State == FighterState.Throwing && subject != null) score += 7;
+        if (hero.State == FighterState.Magic && subject != null) score += 4;
         if (game.IsCamp && subject != null) score += 3;
         if (subject?.Kind == ActorKind.DeathAdder) score += 15;
+        // Favor a readable exchange over a tangle of overlapping bodies.
+        if (subject != null && Math.Abs(subject.X - hero.X) >= 32) score += 4;
         var area = game.AreaIndex;
-        if ((score + 1) * 100 <= m_scores[area]) return;
+        if ((score + 1) * 100 <= m_scores[area]) return Rectangle.Empty;
         var bounds = renderer.PhotoBounds(game, hero);
         if (subject != null)
-            bounds = System.Drawing.Rectangle.Union(bounds, renderer.PhotoBounds(game, subject));
+            bounds = Rectangle.Union(bounds, renderer.PhotoBounds(game, subject));
         // Leave enough space around weapons, raised arms and the mount in the current pose.
         var scale = Math.Max(1.0, Math.Max((bounds.Width + 16.0) / Width, (bounds.Height + 14.0) / Height));
         int cropWidth = (int)Math.Ceiling(scale * Width), cropHeight = (int)Math.Ceiling(scale * Height);
         const int topMargin = 23, bottomMargin = 19;
-        if (cropWidth > screen.Width || cropHeight > ArcadeData.Height - topMargin - bottomMargin) return;
+        if (cropWidth > screen.Width || cropHeight > ArcadeData.Height - topMargin - bottomMargin) return Rectangle.Empty;
         int idealLeft = bounds.Left + (bounds.Width - cropWidth) / 2;
         int idealTop = bounds.Top + (bounds.Height - cropHeight) / 2;
         int left = Math.Clamp(idealLeft, 0, screen.Width - cropWidth);
         int top = Math.Clamp(idealTop, topMargin, ArcadeData.Height - cropHeight - bottomMargin);
         int offset = Math.Abs(left - idealLeft) + Math.Abs(top - idealTop);
         if (offset > 12 || bounds.Left < left || bounds.Right > left + cropWidth ||
-            bounds.Top < top || bounds.Bottom > top + cropHeight) return;
+            bounds.Top < top || bounds.Bottom > top + cropHeight) return Rectangle.Empty;
         score = score * 100 + 99 - offset;
-        if (score <= m_scores[area]) return;
+        if (score <= m_scores[area]) return Rectangle.Empty;
         m_scores[area] = score;
-        // The browser composites its HD actors and landscape after this point.
-        // Capture a complete arcade frame for the album only when a photo wins.
-        if (renderer.BrowserPresentation)
-        {
-            if (m_capture?.Width != screen.Width || m_capture.Palette.Length != screen.Palette.Length)
-                m_capture = new PixelScreenData(screen.Width, screen.Height, screen.Palette);
-            else
-                m_capture.SetPalette(screen.Palette);
-            renderer.DrawPhoto(m_capture, game);
-            screen = m_capture;
-        }
-        if (m_frame?.Length != screen.Pixels.Length) m_frame = new int[screen.Pixels.Length];
-        screen.CopyToBgra(m_frame);
-        var photo = m_photos[area] ??= new int[Width * Height];
-        for (int y = 0; y < Height; y++)
-        for (int x = 0; x < Width; x++)
-            photo[y * Width + x] = m_frame[(top + y * cropHeight / Height) * screen.Width + left + x * cropWidth / Width];
+        m_hasPhotos = true;
+        return new Rectangle(left, top, cropWidth, cropHeight);
     }
 
-    public void Draw(PixelScreenData screen, double seconds, double brightness)
+    // Only the browser has all three HD layers. Send the crop on the winning
+    // frame, then the seeded layout and the campaign clock during playback.
+    internal void WritePresentation(Span<int> output, int area, Rectangle crop, double seconds, double brightness)
     {
-        if (m_frame?.Length != screen.Pixels.Length) m_frame = new int[screen.Pixels.Length];
-        screen.CopyToBgra(m_frame);
-        var count = 0;
-        foreach (var photo in m_photos)
+        // Negative clears old prints on a new run, load or departure for the island.
+        output[0] = !m_hasPhotos || area >= ArcadeData.AreaCount ? -1 : crop.IsEmpty ? 0 : area + 1;
+        output[1] = seconds < 0 ? -1 : (int)(seconds * 1000);
+        if (!crop.IsEmpty)
         {
-            if (photo == null) continue;
-            var age = seconds - 6 - count * 7;
-            var place = m_places[count++];
-            if (age < 0) break;
-            var drop = Math.Pow(Math.Max(0, 1 - age / 0.65), 2);
-            var cx = place.X + 28 * drop;
-            var cy = place.Y - 250 * drop;
-            var cos = Math.Cos(place.Angle + drop * 0.18);
-            var sin = Math.Sin(place.Angle + drop * 0.18);
-            var colour = Math.Clamp((age - 0.5) / 2.6, 0, 1);
-            for (int y = Math.Max(0, (int)cy - 63); y < Math.Min(224, (int)cy + 64); y++)
-            for (int x = Math.Max(0, (int)cx - 64); x < Math.Min(320, (int)cx + 65); x++)
+            output[2] = crop.X;
+            output[3] = crop.Y;
+            output[4] = crop.Width;
+            output[5] = crop.Height;
+        }
+        else if (seconds >= 0)
+        {
+            output[2] = (int)Math.Round(brightness * 255);
+            int j = 3;
+            foreach (var place in m_places)
             {
-                var u = (int)Math.Floor((x - cx) * cos + (y - cy) * sin + 50);
-                var v = (int)Math.Floor((y - cy) * cos - (x - cx) * sin + 44);
-                var index = y * 320 + x;
-                if (u < 0 || v < 0 || u >= 102 || v >= 89) continue;
-                if (u >= 100 || v >= 86)
-                {
-                    // A translucent cast shadow lets the HD parchment show through.
-                    var alpha = (int)((uint)m_frame[index] >> 24);
-                    m_frame[index] = alpha < 255 ? (74 + alpha * 182 / 256) << 24 :
-                        ArcadeMapRecording.FadePixel(m_frame[index], 182);
-                    continue;
-                }
-                int grain = (u * 73 ^ v * 127 ^ u * v * 13 ^ count * 23) % 11;
-                int r = 238 - grain, g = 232 - grain, b = 215 - grain;
-                if (u is >= 4 and < 96 && v is >= 4 and < 72)
-                {
-                    var pixel = photo[(v - 4) * Width + u - 4];
-                    int red = pixel >> 16 & 255, green = pixel >> 8 & 255, blue = pixel & 255;
-                    double gray = 17 + .86 * (.299 * red + .587 * green + .114 * blue);
-                    r = (int)(gray + (24 + red * .87 - gray) * colour);
-                    g = (int)(gray + (18 + green * .85 - gray) * colour);
-                    b = (int)(gray + (16 + blue * .80 - gray) * colour);
-                }
-                else if ((u < 2 || v > 83 || u > 97) && grain < 5) { r -= 20; g -= 24; b -= 25; }
-                m_frame[index] = unchecked((int)0xff000000) | r << 16 | g << 8 | b;
+                output[j++] = place.X;
+                output[j++] = place.Y;
+                output[j++] = (int)Math.Round(place.Angle * 10000);
             }
         }
-        if (brightness < 1)
-            for (int i = 0; i < m_frame.Length; i++)
-                m_frame[i] = ArcadeMapRecording.FadePixel(m_frame[i], (int)(brightness * 256));
-        screen.SetBgraFrame(m_frame);
     }
 }

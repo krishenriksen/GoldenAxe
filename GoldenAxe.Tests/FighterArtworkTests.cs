@@ -30,6 +30,31 @@ public class FighterArtworkTests
     }
 
     [Test]
+    public void AlbumRequestsOneFramedCropEvenWhenTheBrowserSkipsTicks()
+    {
+        var game = new Game(m_forest) { ViewWidth = 480 };
+        var screen = new PixelScreenData(game.ViewWidth, ArcadeData.Height, m_forest.Palette);
+        var renderer = new ArcadeRenderer(m_forest) { BrowserPresentation = true };
+        var album = new VictoryAlbum(new Random(5));
+        var data = new int[VictoryAlbum.PresentationSize];
+        album.WritePresentation(data, 0, default, -1, 1);
+        Assert.That(data[0], Is.Negative);
+        for (int tick = 0; tick < 37; tick++) game.Tick(default);
+        renderer.Draw(screen, game);
+        var crop = album.Consider(game, screen, renderer);
+        Assert.That(crop.Contains(renderer.PhotoBounds(game, game.Hero)), Is.True);
+        album.WritePresentation(data, 0, crop, -1, 1);
+        Assert.That(data[..6], Is.EqualTo(new[] { 1, -1, crop.X, crop.Y, crop.Width, crop.Height }));
+        Assert.That(album.Consider(game, screen, renderer).IsEmpty, Is.True);
+
+        album.WritePresentation(data, 4, default, 12.5, 0.5);
+        Assert.That(data[..3], Is.EqualTo(new[] { 0, 12500, 128 }));
+        Assert.That(data[3], Is.InRange(77, 103));
+        album.WritePresentation(data, RiftCampaign.Strand, default, -1, 1);
+        Assert.That(data[0], Is.Negative);
+    }
+
+    [Test]
     public void IdleHeroesBreatheIndependentlyAndOnlyOnSimulationTicks()
     {
         var game = new Game(m_forest, partners: [1, 2]) { ViewWidth = 480 };

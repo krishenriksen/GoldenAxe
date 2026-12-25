@@ -385,6 +385,27 @@ function health(ctx,v,j,index,width,portraits){
   ctx.drawImage(portraits,sx,sy,sz,sz,-8.6,-8.6,17.2,17.2);
   ctx.restore();
 }
+export const goSword=new Image();
+goSword.src=new URL('./go.svg',import.meta.url);
+
+export function drawPrompts(ctx,view,j,width){
+  if(view[j])ctx.drawImage(goSword,width-72,48,64,36);
+  const end=view[j+1],paused=view[j+2],saved=view[j+3];
+  if(!end && !paused && !saved)return;
+  ctx.save();
+  ctx.textAlign='center';
+  if(end && !paused){
+    ctx.globalAlpha=Math.abs(end)/255;
+    type(ctx,end<0?'GAME OVER':'STAGE CLEAR',width/2,105,14);
+  }
+  if(paused)type(ctx,'PAUSE',width/2,117,14);
+  if(saved){
+    ctx.globalAlpha=saved/255;
+    type(ctx,'SAVED',width/2,48,10);
+  }
+  ctx.restore();
+}
+
 export function drawHud(ctx,portraits,v,width){
   ctx.save();
   ctx.globalAlpha=v[34]/255;

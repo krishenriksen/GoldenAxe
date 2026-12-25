@@ -1,6 +1,7 @@
 // The mask and the figures share the same world-space projection.
 // Composite at display resolution so the backdrop never goes through the sprite palette.
-import {drawHud,drawActors,measurePoses} from './detail.js';
+import {drawHud,drawActors,drawPrompts,goSword,measurePoses} from './detail.js';
+import {collectPhoto,drawAlbum} from './album.js';
 import {drawSurf} from './surf.js';
 import {northernAir} from './north.js';
 import {voyage,riftAir} from './rift.js';
@@ -23,7 +24,7 @@ const images = [
   img.src = 'art/' + name;
   return img;
 });
-export const ready = Promise.all([...images,quay,ledge,village,eagle,harbor,camps,paper,rift,chart,north,eclipse,nights,northChart].map(img => img.decode())).then(()=>measurePoses(images.slice(7)));
+export const ready = Promise.all([...images,goSword,quay,ledge,village,eagle,harbor,camps,paper,rift,chart,north,eclipse,nights,northChart].map(img => img.decode())).then(()=>measurePoses(images.slice(7)));
 const background=document.getElementById('landscape').getContext('2d',{alpha:false});
 let lastPainting = '', raster, pixels;
 
@@ -109,7 +110,9 @@ function rgba(c){return (c&0xff00ff00)|((c&255)<<16)|((c>>>16)&255)}
 
 export function present(ctx, game, runtime, src, width){
   const ptr=game.Presentation();
-  const view=new Int32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,72+128*10);
+  const promptOffset=72+128*10;
+  const view=new Int32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,promptOffset+4+18);
+  const album=view.subarray(promptOffset+4);
   const card=view[0], opacity=view[1]/255;
   const map=card===4 || card===5;
   const key=card+':'+(card?view.subarray(0,map?4:18):view.subarray(view[7]?7:18,34)).join()+':'+background.canvas.width+':'+background.canvas.height;
@@ -127,13 +130,22 @@ export function present(ctx, game, runtime, src, width){
   const scale=detail.canvas.width/width;
   detail.setTransform(scale,0,0,detail.canvas.height/224,0,0);
   detail.clearRect(0,0,width,224);
-  if(!card){
+  if(!card && album[1]<0){
     if(view[18] && view[20]>=13)northernAir(detail,view,width);
     else if(view[18] && view[20]>=10)riftAir(detail,view);
     if(view[7])drawReflections(detail,view,width);
     if(view[70])drawActors(detail,view,width,runtime.Module.HEAPU8);
     if(view[3])drawSurf(detail,view,width);
-    if(view[34])drawHud(detail,images[5],view,width);
+  }
+  if(album[0])collectPhoto(album,width,background,ctx,detail);
+  if(album[1]>=0)drawAlbum(detail,album,width);
+  else if(!card && view[34])drawHud(detail,images[5],view,width);
+  drawPrompts(detail,view,promptOffset,width);
+  if(album[1]>=0 || detail.canvas.style.opacity){
+    const fade=album[1]>=0?String(album[2]/255):'';
+    detail.canvas.style.opacity=fade;
+    // Custom map recordings occupy the action canvas instead of the parchment.
+    if(!card)ctx.canvas.style.opacity=fade || '1';
   }
 }
 // Source bounds and the back edge of each walkable lane, in stage order.

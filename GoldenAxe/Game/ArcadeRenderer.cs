@@ -46,6 +46,7 @@ internal sealed partial class ArcadeRenderer
     private PaintedStage m_painting;
     private int m_paintedWidth;
     internal bool BrowserPresentation { get; init; }
+    internal int EndMessage { get; private set; }
     internal DisplaySurf Surf { get; private set; }
     private readonly Dictionary<(int Frame, int Palette), byte[]> m_effectPixels = new();
     private (int X, int Y) m_shake;
@@ -101,6 +102,7 @@ internal sealed partial class ArcadeRenderer
     {
         Poses.Clear();
         Surf = default;
+        EndMessage = 0;
         var shake = m_shake = MagicScreenShake.Sample(game.MagicTick - game.MagicShakeStart,
             game.MagicDuration - game.MagicShakeStart, game.MagicLevel);
         ProfileStage?.Invoke("begin");
@@ -453,7 +455,7 @@ internal sealed partial class ArcadeRenderer
         ProfileStage?.Invoke("HUD");
         if (effects && game.MagicTick < 0)
             PotionSparkles.DrawTrails(screen, game, m_lightBlue, m_data.White, effectOpacity);
-        if (game.GoVisible)
+        if (game.GoVisible && !BrowserPresentation)
             DrawGoPrompt(screen);
         DrawFeathers(screen, game);
         const int stageClearDelayTicks = 60;
@@ -463,9 +465,15 @@ internal sealed partial class ArcadeRenderer
             var message = game.GameOver ? "GAME OVER" : "STAGE CLEAR";
             var messageAge = game.EndStateTicks - (game.GameOver ? 0 : stageClearDelayTicks);
             var fade = Math.Clamp(messageAge / 30.0, 0, 1);
-            screen.BeginTranslucentSprite((byte)Math.Round(255 * fade));
-            Text(screen, message, (screen.Width - message.Length * 8) / 2, 96);
-            screen.EndTranslucentSprite();
+            var alpha = (byte)Math.Round(255 * fade);
+            if (BrowserPresentation)
+                EndMessage = game.GameOver ? -alpha : alpha;
+            else
+            {
+                screen.BeginTranslucentSprite(alpha);
+                Text(screen, message, (screen.Width - message.Length * 8) / 2, 96);
+                screen.EndTranslucentSprite();
+            }
         }
         // Apply the approved contrast after lighting, translucency, screen shake and HUD composition.
         screen.OutputColorCurve = s_outputColorCurve;
@@ -1886,10 +1894,6 @@ internal sealed partial class ArcadeRenderer
         }
     }
 
-    private ArcadeRenderer m_photoRenderer;
-    internal void DrawPhoto(PixelScreenData screen, Game game) =>
-        (m_photoRenderer ??= new ArcadeRenderer(m_data)).Draw(screen, game, effects: false);
-
     internal System.Drawing.Rectangle PhotoBounds(Game game, Fighter fighter)
     {
         var actor = fighter.Mount ?? fighter;
@@ -2167,13 +2171,6 @@ internal sealed partial class ArcadeRenderer
     }
 
     private static bool IsOpaquePen(byte pen) => pen is > 0 and < 15;
-
-    internal void DrawSavedLabel(PixelScreenData screen, byte opacity)
-    {
-        screen.BeginTranslucentSprite(opacity);
-        DrawLabel(screen, "SAVED", 40, Rgb.White);
-        screen.EndTranslucentSprite();
-    }
 
     internal void DrawPauseLabel(PixelScreenData screen, Rgb ink) =>
         DrawLabel(screen, "PAUSE", (screen.Height - 8) / 2, ink);

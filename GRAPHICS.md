@@ -32,7 +32,9 @@ The browser combines a cached background painting, the game’s lighting and ter
 
 The four story screens and the victory album share a new parchment painting. The browser draws each red route as a vector path and reveals it under the quill using the arcade ink tiles. The narration uses the original line breaks and reveal times. Custom map recordings keep their original artwork.
 
-To check the sequence, watch the turtle appear on the second map and the eagle on the fourth. Pause during the quill animation, then resume and skip. After the rescue, check that the photos land over the parchment and fade with it.
+The album keeps up to five 736 × 544 prints from the current run. When a better moment comes along, the browser copies the relevant part of the landscape, action and detail canvases before drawing the HUD. A loaded checkpoint starts a fresh album. The prints develop from monochrome to full color on the game clock.
+
+To check the sequence, watch the turtle appear on the second map and the eagle on the fourth. Pause during the quill animation, then resume and skip. After the rescue, check that the photos land over the parchment and fade with it. Resize the window between battles to check the framing.
 
 The island has its own illustrated map with three animated route segments and an epilogue. Its three panoramas share a texture, with each horizon aligned to the rear of the walkable lane. The three enemy designs use six painted poses apiece, with existing combat scripts for body bounds and recovery. Their special moves run on the simulation clock.
 
@@ -61,5 +63,5 @@ The browser uses painted frames for fire walls, fireballs, eruptions of rock and
 - **Animation consistency.** Check weapon lengths, fingers, saddle contact, outlines and body proportions frame by frame. The automated checks catch missing frames and empty cells. They cannot judge how well one painted pose flows into the next.
 - **Scenery.** Some transitions blend between different perspectives. The paintings approximate the original terrain. Check jumps and narrow edges in a full playthrough. Most distant waves, clouds and waterfalls are painted into the background.
 - **Effects.** Large mirrored eruption components, meteor rims and some short transition frames still use source pixels. The browser also retains the original renderer for unmapped frames. Detailed particles and color filters can be expensive on mobile browsers.
-- **Other screens.** Pause text, dialogue boxes and the individual victory photos retain their arcade artwork.
+- **Other screens.** Dialogue boxes retain their arcade artwork. The browser draws the gold sword from `go.svg` and renders stage, pause and save messages at display resolution.
 - **Loading.** The browser decodes all sheets up front. Measure cold starts and memory on older phones before adding more. Stage-specific preloading could reduce the initial download.
