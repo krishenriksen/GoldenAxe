@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Idle breathing</title>
+<pre id="result">Checking idle poses…</pre>
+<script type="module">
+import {drawActors,measurePoses} from '../wwwroot/detail.js';
+
+const sheets=[];
+for(const [index,name] of [[0,'walk.png'],[23,'ax-rider.webp'],[25,'dragon-combat.webp']]){
+  sheets[index]=new Image();
+  sheets[index].src='../../GoldenAxe/Assets/GoldenAxe/Art/'+name;
+}
+await Promise.all(sheets.map(image=>image.decode()));
+measurePoses(sheets);
+
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canvas=document.createElement('canvas');
+const ctx=canvas.getContext('2d',{willReadFrequently:true});
+const view=new Int32Array(92),mask=new Uint8Array(400*224);
+const failures=[];
+let checks=0;
+for(const scale of [2,3.75,4.5,6]){
+  canvas.width=400*scale;
+  canvas.height=224*scale;
+  ctx.setTransform(scale,0,0,scale,0,0);
+  for(const dir of [1,-1]){
+    const dragon=[25,0,0,dir>0?125:135,172,116,69,dir,255,2];
+    for(const poses of [
+      [[0,0,0,168,172,44,73,dir,255,2]],
+      [[0,1,0,171,172,38,51,dir,255,2]],
+      [[0,2,0,165,172,51,55,dir,255,2]],
+      [dragon,[23,1,1,dir>0?181:163,154,32,55,dir,255,0]]
+    ]){
+      view[70]=poses.length;
+      view.set(poses.flat(),72);
+      const [sheet,row,,,bottom,,height]=poses.at(-1);
+      function sample(breath){
+        ctx.clearRect(0,0,400,224);
+        view[72+(poses.length-1)*10+8]=255|(breath<<8);
+        drawActors(ctx,view,400,mask);
+        return ctx.getImageData(140*scale,92*scale,100*scale,84*scale).data;
+      }
+      const rest=sample(0),inhale=sample(255);
+      // Check movement above the waist and stable boots, saddle and shadows below.
+      const split=Math.round((bottom-height*.3-92)*scale)*100*scale*4;
+      const changed=(c,i)=>Math.abs(c-inhale[i])>5;
+      const moves=rest.subarray(0,split).some(changed);
+      const feet=rest.some((c,i)=>i>=split && changed(c,i));
+      checks++;
+      if(moves===reduced || feet)failures.push({sheet,row,scale,dir,reduced,moves,feet});
+    }
+  }
+}
+document.querySelector('#result').textContent=failures.length
+  ? JSON.stringify(failures,null,2) : checks+' idle pose checks passed';
+if(failures.length)throw Error('Incorrect breathing or lower body movement');
+</script>

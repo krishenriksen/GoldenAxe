@@ -1967,6 +1967,26 @@ internal sealed partial class ArcadeRenderer
             (int)point.Y - pose.Height, pose.Width, pose.Height);
     }
 
+    private static byte IdleBreath(Game game, Fighter actor)
+    {
+        // The mount owns movement and attack timing while the rider's clock is stopped.
+        var body = actor.Mount ?? actor;
+        if (!(actor.IsHero || actor.IsEnemy) || actor.Kind is ActorKind.Skeleton or ActorKind.ThornWraith ||
+            actor.Health <= 0 || body.State != FighterState.Idle || body.Animation.Address != body.Moves.Idle ||
+            body.StateTicks <= 10 || Math.Abs(body.Y - game.Ground(body.X, body.Z)) >= 2)
+            return 0;
+
+        // Ease in after stopping. A slightly shorter inhale and a longer exhale
+        // vary by fighter, with no simulation state, random draws or wall clock.
+        int ticks = body.StateTicks - 10;
+        int period = 168 + actor.Id * 13 % 43;
+        double phase = (ticks + actor.Id * 47) % period / (double)period;
+        double rise = phase < 0.42 ? phase / 0.42 : (1 - phase) / 0.58;
+        double amount = (1 - Math.Cos(Math.PI * rise)) * 0.5;
+        double settle = Math.Min(1, ticks / 36.0);
+        return (byte)Math.Round(255 * amount * settle * settle * (3 - 2 * settle));
+    }
+
     private bool TryPose(PixelScreenData screen, Game game, Fighter actor, int frame, double x, double y,
         bool flip, byte opacity, bool struck)
     {
@@ -1987,7 +2007,8 @@ internal sealed partial class ArcadeRenderer
             int sheet = actor.Kind is ActorKind.TuskMariner or ActorKind.FoxDuelist or ActorKind.Stormcaller or ActorKind.HollowKing ? 21 : 20;
             Poses.Add(new DisplayPose(new FighterArtwork(sheet, pose.Row, pose.Column), rect, actor.Facing,
                 (byte)(opacity * m_painting.Fade / 255), actor.Flash > 0, onFloor,
-                (byte)Math.Clamp(age * 255 / 120, 0, 255), struck, slam, Prone: pose.Column == 5));
+                (byte)Math.Clamp(age * 255 / 120, 0, 255), struck, slam, Prone: pose.Column == 5,
+                Breath: IdleBreath(game, actor)));
             screen.MarkPose(Poses.Count);
             return true;
         }
@@ -1999,7 +2020,8 @@ internal sealed partial class ArcadeRenderer
         var stone = (byte)(255 * Math.Clamp(stoneAge / 120.0, 0, 1));
         var grounded = actor.Mount == null && Math.Abs(actor.Y - game.Ground(actor.X, actor.Z)) < 2;
         Poses.Add(new DisplayPose(art, bounds, flip ? 1 : -1, (byte)(opacity * m_painting.Fade / 255),
-            actor.Flash > 0, grounded, stone, struck, actor.Palette, Prone: IsProne(actor)));
+            actor.Flash > 0, grounded, stone, struck, actor.Palette, Prone: IsProne(actor),
+            Breath: IdleBreath(game, actor)));
         screen.MarkPose(Poses.Count);
         return true;
     }

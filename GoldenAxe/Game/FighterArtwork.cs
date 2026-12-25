@@ -153,6 +153,7 @@ internal readonly record struct FighterArtwork(int Sheet, int Row, int Column)
 }
 
 internal readonly record struct DisplayPose(FighterArtwork Art, System.Drawing.Rectangle Bounds, int Facing, byte Opacity, bool Flash, bool Grounded,
-    byte Stone = 0, bool Struck = false, int Palette = 0, byte[] Effect = null, bool FlipY = false, bool Prone = false);
+    byte Stone = 0, bool Struck = false, int Palette = 0, byte[] Effect = null, bool FlipY = false, bool Prone = false,
+    byte Breath = 0);
 
 internal readonly record struct DisplaySurf(int Age, int Top, int Scroll, int Opacity);

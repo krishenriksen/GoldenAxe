@@ -166,7 +166,8 @@ internal static partial class Port
                 view[j+5] = pose.Bounds.Width;
                 view[j+6] = pose.Bounds.Height;
                 view[j+7] = pose.Facing;
-                view[j+8] = pose.Opacity;
+                // Two independent bytes in the same slot keep the ten-word pose layout.
+                view[j+8] = pose.Opacity | (pose.Breath << 8);
                 if (pose.Effect != null)
                 {
                     fixed (byte* rgba = pose.Effect) view[j+9] = (int)rgba;

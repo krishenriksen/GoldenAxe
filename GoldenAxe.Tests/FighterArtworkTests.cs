@@ -30,6 +30,49 @@ public class FighterArtworkTests
     }
 
     [Test]
+    public void IdleHeroesBreatheIndependentlyAndOnlyOnSimulationTicks()
+    {
+        var game = new Game(m_forest, partners: [1, 2]) { ViewWidth = 480 };
+        var screen = new PixelScreenData(game.ViewWidth, ArcadeData.Height, m_forest.Palette);
+        var renderer = new ArcadeRenderer(m_forest) { BrowserPresentation = true };
+        DisplayPose[] Capture()
+        {
+            renderer.Draw(screen, game);
+            return renderer.Poses.Where(p => p.Art.Sheet == 0).OrderBy(p => p.Art.Row).ToArray();
+        }
+
+        var start = Capture();
+        Assert.That(start.Select(p => p.Breath), Is.EqualTo(new byte[3]));
+        for (int tick = 0; tick < 50; tick++) game.Tick(default);
+        var held = Capture();
+        Assert.That(held.Select(p => p.Breath).Distinct().Count(), Is.EqualTo(3));
+        Assert.That(held.Select(p => p.Bounds), Is.EqualTo(start.Select(p => p.Bounds)));
+        Assert.That(Capture(), Is.EqualTo(held));
+        game.Tick(new GameInput(X: 1));
+        Assert.That(Capture().Single(p => p.Art.Row == 0).Breath, Is.Zero);
+        game.Tick(default);
+        Assert.That(Capture().Single(p => p.Art.Row == 0).Breath, Is.Zero);
+    }
+
+    [Test]
+    public void BreathingExcludesSkeletonsAndFallenEnemies()
+    {
+        var game = new Game(m_forest);
+        var soldier = game.Add(ActorKind.Heninger, Moves.Heninger, 0x18, 12, game.Hero.X + 80, game.Hero.Z);
+        var skeleton = game.Add(ActorKind.Skeleton, Moves.Skeleton, 0x72, 12, game.Hero.X + 140, game.Hero.Z);
+        var screen = new PixelScreenData(game.ViewWidth, ArcadeData.Height, m_forest.Palette);
+        var renderer = new ArcadeRenderer(m_forest) { BrowserPresentation = true };
+        soldier.StateTicks = skeleton.StateTicks = 60;
+        renderer.Draw(screen, game);
+        Assert.That(renderer.Poses.Single(p => p.Breath > 0).Bounds, Is.EqualTo(renderer.PhotoBounds(game, soldier)));
+        soldier.SetState(FighterState.Down, Moves.Heninger.GetUp);
+        soldier.Animation.Seek(1);
+        soldier.StateTicks = 60;
+        renderer.Draw(screen, game);
+        Assert.That(renderer.Poses.All(p => p.Breath == 0), Is.True);
+    }
+
+    [Test]
     public void ForegroundOverlapFollowsDepthAndCameraShakeThenClears()
     {
         var screen = new PixelScreenData(8, 8, [Rgb.Black, Rgb.White]);
@@ -91,6 +134,14 @@ public class FighterArtworkTests
         Assert.That(poses[1].Bounds.Top, Is.LessThan(poses[0].Bounds.Top));
         Assert.That(System.Drawing.Rectangle.Union(poses[0].Bounds, poses[1].Bounds),
             Is.EqualTo(renderer.PhotoBounds(game, hero)));
+        dragon.StateTicks = 60;
+        renderer.Draw(screen, game);
+        Assert.That(poses[0].Breath, Is.Zero);
+        Assert.That(poses[1].Breath, Is.Positive);
+        dragon.SetState(FighterState.Attacking, dragon.Moves.Attacks[0]);
+        dragon.StateTicks = 60;
+        renderer.Draw(screen, game);
+        Assert.That(poses[1].Breath, Is.Zero);
     }
 
     [Test]

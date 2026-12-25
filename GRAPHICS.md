@@ -42,6 +42,8 @@ The Hollow Sun has a second chart with five route segments, five scrolling panor
 
 The character and HUD canvas follows the display’s pixel density up to about 8.4 million pixels. The browser aligns painted poses to physical pixels and caches sharpened copies for enlarged poses. The cache holds up to four million pixels (16 MiB of RGBA data). Check the same walk cycle at fractional zoom and after moving between displays.
 
+Idle heroes and living enemies breathe on the simulation clock. Each fighter has a different rhythm. Riders use the mount’s idle timing and a smaller chest movement. Pausing freezes the pose, and the browser’s reduced motion preference disables breathing. To check that boots and saddles stay fixed, serve the repository root and open `/Browser/tests/idle-breathing.html` with reduced motion both on and off.
+
 The sheets map 824 source frame IDs. The two expansions select another 42 poses by enemy type and action. The renderer projects each rider independently while preserving the combined footprint for victory photos. Fallen enemies keep their painted pose during the gradual stone tint.
 
 The resting dragon and fallen skeleton each have a full row in `fallen.webp`. To check their alignment, face them in both directions and look at the floor under the saddle and shield. A prone figure should keep its proportions, stay within the animation bounds and cast one shallow contact shadow. During a death blink, the shadow should disappear with the figure.

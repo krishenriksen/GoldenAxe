@@ -145,6 +145,27 @@ function sharpen(image,src){
   return copy;
 }
 
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+// Shoulder and belt heights within each guard pose, including raised weapons.
+const heroTorso=[[.36,.54],[.28,.49],[.43,.68]];
+const seatedTorso=[.29,.49],standingTorso=[.3,.55];
+
+function breathe(ctx,image,left,top,width,height,x,y,w,h,lift,torso,sy){
+  // Keep the head and shoulders rigid. Expand just the rib cage down to
+  // the fixed belt line. Join the three sections on device pixel boundaries.
+  const shoulders=Math.round((h*torso[0]-lift)*sy)/sy;
+  const belt=Math.round(h*torso[1]*sy)/sy;
+  const chestTop=(shoulders+lift)*height/h,waist=belt*height/h;
+  ctx.drawImage(image,left,top,width,chestTop,x,y-lift,w,shoulders+lift);
+  ctx.drawImage(image,left,top+chestTop,width,waist-chestTop,x,y+shoulders,w,belt-shoulders);
+  // Cropping the source here can change the browser's downsampling of the
+  // boots. Clip the original full pose instead to preserve every pixel below.
+  ctx.beginPath();
+  ctx.rect(x,y+belt,w,h-belt);
+  ctx.clip();
+  ctx.drawImage(image,left,top,width,height,x,y,w,h);
+}
+
 export function drawActors(ctx,v,width,heap){
   const mask=v[71]>>>0;
   const sx=ctx.canvas.width/width,sy=ctx.canvas.height/224;
@@ -179,12 +200,15 @@ export function drawActors(ctx,v,width,heap){
     const w=prone?Math.min(natural,v[j+5]):Math.min(natural*1.14,Math.max(natural*.88,v[j+5]));
     const h=prone?w*src.h/src.w:v[j+6];
     if(x+w/2<=0 || x-w/2>=width)return;
+    const seated=sheet===axRiderSheet || sheet===9;
+    const breath=v[j+8]>>>8;
+    const lift=breath && !reducedMotion.matches ? h*(seated ? .014 : .021)*breath/255 : 0;
     ctx.save();
     // Clip only where a later arcade draw crossed this actor. Combine adjacent
     // pixels into spans so a wall or a speech box costs one path segment per row.
     const left=Math.max(0,Math.floor(x-w/2)),right=Math.min(width,Math.ceil(x+w/2));
     let cut=false;
-    for(let py=Math.max(0,Math.floor(y-h));py<Math.min(224,y+3);py++){
+    for(let py=Math.max(0,Math.floor(y-h-lift));py<Math.min(224,y+3);py++){
       const line=mask+py*width;
       for(let px=left;px<right;px++){
         if(heap[line+px]<n)continue;
@@ -195,7 +219,7 @@ export function drawActors(ctx,v,width,heap){
       }
     }
     if(cut)ctx.clip('evenodd');
-    ctx.globalAlpha=v[j+8]/255;
+    ctx.globalAlpha=(v[j+8]&255)/255;
     if(sheet===20 && flags>>>16)shockwave(ctx,x-(col===3?dir*12:0),y,(flags>>>16)-1,v[16],v[17]);
     ctx.translate(x,y);
     ctx.scale(dir,1);
@@ -257,8 +281,13 @@ export function drawActors(ctx,v,width,heap){
         ctx.setTransform(transform);
       }
       ctx.imageSmoothingQuality='high';
-      if(w*sx>src.w*1.1 || h*sy>src.h*1.1)
-        ctx.drawImage(sharpen(atlas.image,src),dx,dy,dw,dh);
+      const enlargedPose=w*sx>src.w*1.1 || h*sy>src.h*1.1 ? sharpen(atlas.image,src) : null;
+      if(lift){
+        const torso=seated?seatedTorso:sheet===0?heroTorso[row]:standingTorso;
+        const image=enlargedPose || atlas.image;
+        breathe(ctx,image,enlargedPose?0:src.x,enlargedPose?0:src.y,
+          enlargedPose?image.width:src.w,enlargedPose?image.height:src.h,dx,dy,dw,dh,lift,torso,sy);
+      }else if(enlargedPose)ctx.drawImage(enlargedPose,dx,dy,dw,dh);
       else ctx.drawImage(atlas.image,src.x,src.y,src.w,src.h,dx,dy,dw,dh);
     }else ctx.drawImage(atlas.image,src.x,src.y,src.w,src.h,-w/2,-h,w,h);
     ctx.restore();
