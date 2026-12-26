@@ -1,16 +1,16 @@
 # Golden Axe · HD widescreen and online co-op
 
-Play **21 stages** solo or with **two or three players** in separate browsers. Take Ax Battler, Tyris Flare and Gilius Thunderhead through the original nine stages, then sail for the island and follow the lighthouse north in **The Hollow Sun**.
+Play **21 stages** solo or team up with one or two friends in separate browsers. Take Ax Battler, Tyris Flare and Gilius Thunderhead through the original nine stages, the island expansion and **The Hollow Sun**. Collect weapons, shields and armor along the way. Enemies and bosses grow tougher with each player in the room.
 
-[Play in a browser](#play-in-a-browser) · [Online co-op](#online-co-op) · [Game previews](#game-previews) · [Controls](#controls-and-difficulty) · [Campaign guide](#campaign-guide) · [Hosting](#hosting-options)
+[Quick start](#play-in-a-browser) · [Online co-op](#online-co-op) · [Previews](#game-previews) · [Campaign](#campaign-guide) · [Controls](#controls-and-difficulty) · [Enemy health](#enemy-health) · [Equipment](#equipment-drops) · [Hosting](#hosting-options)
 
-[![Three players fighting together in the Stage 1 forest, with separate magic meters and health bars](img/browser/three-player-coop.webp)](img/browser/three-player-coop.webp)
+[![Ax, Tyris and Gilius face a club-wielding enemy with a red health bar in the Stage 1 forest](img/browser/three-player-coop.webp)](img/browser/three-player-coop.webp)
 
-*Stage 1 in a three-player room. Each fighter has their own health and magic. The party shares spare lives.*
+*Stage 1 in three-player co-op. Each hero has separate health, magic and equipment. The party shares spare lives.*
 
 ## Play in a browser
 
-Golden Axe runs in the browser. The repository includes a WebAssembly game client and a co-op server. One person hosts the game. Everyone else just needs a browser and the server address.
+One person runs the game server. **Joining a friend?** Open the address they send you and follow the [guest instructions](#online-co-op). Only the host needs to install anything.
 
 With Git and Docker Compose installed, start a fresh copy with these commands.
 
@@ -20,23 +20,27 @@ cd GoldenAxe
 docker compose up -d --build
 ```
 
-Already have a current checkout? Run only the last command from the project folder. Open [localhost:8088](http://localhost:8088/) when the build finishes. To stop the server, run `docker compose down`.
+Open [localhost:8088](http://localhost:8088/) when the build finishes. If you already have the current source, run just `docker compose up -d --build` from the project folder. To stop the server, run `docker compose down`.
+
+### Solo play and checkpoints
 
 Select **Play solo** and let the opening seal fade. Press **S** at the title, use **Left / Right** to rotate the heroes, choose difficulty with **Up / Down**, then press **S** to confirm. Press **S** again to advance dialogue or a story map.
 
 To watch the game play itself, leave the title screen idle for 15 seconds. The demo plays through all 21 stages with unlimited lives (∞). The hero still takes damage and respawns. After the final epilogue, the demo returns to the title. Press **S** during a demo battle to return to the title early.
 
-**Save** and **Load** use one checkpoint per browser profile and site address. A save records the start of the current battle, including the equipment, health, potions and lives you had then. Saving at camp records the preceding battle. Loading replaces the current game immediately. Clearing site data removes the checkpoint.
+**Save** (F5) records the **start of the battle**, including the equipment, health, potions and lives you had then. Saving at camp records the preceding battle. To keep newly collected gear in your save, press **F5** once the next battle starts.
+
+Choose **Load checkpoint** on the start screen or press **F9** during solo play to replace the current run. Each browser profile keeps one checkpoint per site address. Use the same address each time, since `localhost` and `127.0.0.1` have separate saves. Clearing site data removes the checkpoint.
 
 ### Online co-op
 
-1. **Host** — Select **Online co-op**, choose a fighter and difficulty, then pick **2 players** or **3 players**. Leave the room code blank and select **Create room**.
-2. **Invite** — Share the server address and eight-character room code. On the same network, guests open the host’s LAN address on port 8088, for example `http://192.168.1.25:8088/`. On a guest device, `localhost` points to that device.
-3. **Guests** — Open **Online co-op**, choose a fighter, enter the code and select **Join room**. If two people pick the same hero, the server assigns the next available one in join order.
+1. **Create a room.** Select **Online co-op**, choose a fighter and difficulty, then pick **2 players** or **3 players**. Leave the room code blank and select **Create room**.
+2. **Invite the party.** Share the server address and eight-character room code. On the same network, guests use the host’s LAN address, such as `http://192.168.1.25:8088/`. On a guest device, `localhost` points to that device.
+3. **Join as a guest.** Open the host’s address, select **Online co-op**, choose a fighter, enter the code and select **Join room**. If your hero is taken, the server assigns the next available one.
 
 The game starts when the room fills. Stay together to scroll. Anyone can pause or advance the story. A player who falls with no spare lives can rejoin at the next camp if a teammate survives.
 
-Across all campaigns, enemies and bosses have **50% more health with two players** (rounded up) and **double health with three**. The room size sets this bonus for the whole run, even while a teammate is down. Enemy attacks deal the same damage as in solo play.
+Enemies and bosses have **1.5× health with two players** and **2× with three** across all campaigns. See [enemy health](#enemy-health) for examples on each difficulty.
 
 **Rooms expire after ten minutes of waiting.** Leaving or losing the connection ends the session for everyone. Saving and loading are available in solo play only. See [hosting options](#hosting-options) for remote play and builds without Docker.
 
@@ -68,7 +72,7 @@ Both expansions start automatically in the browser, including in an online room.
 
 | Stage 10 · Glass Strand | Stage 12 · Cinder Foundry |
 | --- | --- |
-| [![Ax faces two Reef Raiders below the lighthouse at low tide](img/browser/glass-strand.webp)](img/browser/glass-strand.webp) | [![The Forge Bull winds up a slam inside a glowing ring in front of the furnace](img/browser/forge-bull.webp)](img/browser/forge-bull.webp) |
+| [![Ax faces two Reef Raiders with individual red health bars. His equipment icons appear above his blue health meter.](img/browser/glass-strand.webp)](img/browser/glass-strand.webp) | [![The Forge Bull winds up a slam inside a glowing ring in front of the furnace](img/browser/forge-bull.webp)](img/browser/forge-bull.webp) |
 
 Reef Raiders rush straight down your lane on **Glass Strand**. Step toward the surf to dodge. In **Stage 11 · Thorn Vault**, turn as soon as a Thorn Wraith slips behind you. At **Cinder Foundry**, jump before the Forge Bull’s bright ring reaches the outer circle or move beyond it.
 
@@ -116,22 +120,36 @@ The browser accepts a keyboard, on-screen controls or a standard gamepad. Gamepa
 | Cast magic | Tab or A | Right face button (B / ○) |
 | Dismount | Shift + Space or Shift + D | Left shoulder + Jump |
 | Toggle CRT | F2 (Fn + F2 on some Macs) | — |
-| Pause or resume | P | Start / Options |
+| Pause, inspect equipment or resume | P | Start / Options |
 | Save a solo checkpoint | F5 | — |
 | Load a solo checkpoint | F9 | — |
 | Return from hero selection to the title | Esc | Back / View / Create |
 
 **Easy** gives four health bars and prevents camp thieves from stealing your potions. **Arcade** is the default. Arcade and **Hard** give three health bars. Difficulty is included in saved games.
 
-Each enemy, including bosses, rolls its maximum health once when it spawns. In solo play, a soldier with 16 base HP gets **10–14 HP on Easy**, **14–18 on Arcade** and **20–24 on Hard**. The [co-op bonus](#online-co-op) applies after the roll. Everyone in the room sees the same result.
+### Enemy health
 
-Red bars above enemies show remaining health. The gold trail shows how much damage the last hit dealt. Expansion bosses with a named health meter keep it at the top of the screen.
+The red bar above an enemy shows its remaining health. A short gold trail marks the damage from your last hit. Bars stack when enemies crowd together. Named expansion bosses keep their meter at the top of the screen.
+
+Each enemy rolls its maximum health once when it spawns. Two soldiers can start with full bars and take different numbers of hits to defeat. Here’s the range for a **soldier with 16 base HP**.
+
+| Difficulty | Solo | 2 players | 3 players |
+| --- | ---: | ---: | ---: |
+| Easy | 10–14 HP | 15–21 HP | 20–28 HP |
+| Arcade | 14–18 HP | 21–27 HP | 28–36 HP |
+| Hard | 20–24 HP | 30–36 HP | 40–48 HP |
+
+The game applies the room multiplier after the roll and rounds up to whole HP. Everyone sees the same result. The multiplier stays in effect even while a teammate is down. Enemy attacks deal the same damage as in solo play.
 
 ## Equipment drops
 
-Walk over glowing gear to equip it. The first defeated enemy drops a weapon, then drops rotate through shields, armor and weapons. Every other enemy drops gear, and knights, giants and bosses always drop gear when defeated on solid ground. Unclaimed gear disappears after 12 seconds or when left behind. Stage clear distributes remaining upgrades to eligible heroes.
+**Walk over glowing gear to equip it.** In Stage 1, defeat the first enemy on solid ground and look for a glowing weapon. Ax and Tyris wield swords. Gilius uses axes. If you’re already standing on the drop, you’ll collect it as it lands. Look for the item name above your blue health meter.
 
-Each player has three independent slots. Ax and Tyris wield swords. Gilius uses axes. **Pause** to inspect the party’s equipment and bonuses. The ring around a shield fills as it recharges. A ready shield automatically blocks one frontal enemy melee strike on foot.
+| Stage 1 · First weapon drop | Pause · Equipped items and bonuses |
+| --- | --- |
+| [![A glowing Steel Axe lands beside Gilius after the first fight](img/browser/weapon-drop.webp)](img/browser/weapon-drop.webp) | [![Ax Battler’s pause screen shows an Ember Sword, Steel Shield and Ember Armor with their bonuses](img/browser/equipment.webp)](img/browser/equipment.webp) |
+
+Each hero has a weapon, shield and armor slot. **Press P** after a pickup to inspect the party’s gear. The ring around the shield icon fills as it recharges. A ready shield automatically blocks one frontal melee strike while you’re on foot.
 
 | Tier | First stage | Melee damage bonus | Shield recharge | Armor reduction |
 | --- | ---: | ---: | ---: | ---: |
@@ -139,7 +157,11 @@ Each player has three independent slots. Ax and Tyris wield swords. Gilius uses 
 | Ember | 7 | +2 | 6 seconds | 25% |
 | Sun | 13 | +3 | 4 seconds | 35% |
 
-Armor rounds protection to whole health points and leaves at least one point of damage. Pits remain lethal. Weaker and duplicate items can restore up to 2 HP without replacing stronger gear. If players reach an item together, an upgrade takes priority over healing. Equipment survives respawns, camps and campaign crossings. Older saves start with empty slots.
+- **Drop order.** Drops cycle through weapon, shield and armor. Every other enemy drops gear, starting with the first. Knights, giants and bosses always drop gear on solid ground. Enemies knocked into pits leave nothing behind.
+- **Sharing loot.** When two players reach an item together, a hero who can upgrade gets priority. Otherwise, a duplicate or weaker item can restore up to 2 HP without replacing stronger gear.
+- **Unclaimed items.** Gear disappears after 12 seconds or when you scroll past it. Clearing a stage distributes any remaining upgrades to eligible heroes.
+- **Protection.** Armor rounds protection to whole HP and leaves at least one point of damage. Pits remain lethal.
+- **Keeping gear.** Equipment survives respawns, camps and campaign crossings. Older saves start with empty slots.
 
 ## Hosting options
 
@@ -171,7 +193,7 @@ Run `dotnet test GoldenAxe.Tests -c Release` with the .NET 8 SDK. The tests read
 
 [Dean Edis](https://github.com/deanthecoder/GoldenAxe) built the original C# recreation.
 
-[Kris Henriksen](https://github.com/krishenriksen) brought the game to the browser with WebAssembly. This fork adds widescreen play, online co-op, the HD presentation and both expansions. Development included help from OpenAI Codex.
+[Kris Henriksen](https://github.com/krishenriksen) brought the game to the browser with WebAssembly. This fork adds widescreen play, online co-op, the HD presentation, equipment drops and both expansions.
 
 Thanks to [atomic14](https://github.com/atomic14/golden-axe) for documenting the System 16B arcade data. The campaign targets the US set 6 release.
 
