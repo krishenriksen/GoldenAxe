@@ -28,7 +28,6 @@ internal sealed class TerrainShading
     private const int BackEdgeReach = 12;
     internal int Width { get; }
     private const int Height = ArcadeData.Height;
-    private static readonly int[] s_weights = [1, 2, 3, 4, 3, 2, 1];
 
     private readonly byte[] m_worldShade = new byte[Columns * ProjectedHeight];
     private readonly byte[] m_worldContact = new byte[Columns * ProjectedHeight];
@@ -256,25 +255,48 @@ internal sealed class TerrainShading
     {
         var stride = across ? 1 : Width;
         var bound = across ? Width : Height;
+        var near = 2 * stride;
+        var mid = 4 * stride;
+        var far = 6 * stride;
+        var similarity = m_similarity;
         for (var y = 0; y < Height; y++)
         for (var x = 0; x < Width; x++)
         {
             var index = y * Width + x;
             var coordinate = across ? x : y;
-            var paletteOffset = colors[index] * 256;
-            var total = source[index] * 96;
-            var weightTotal = 96;
-            for (var tap = 0; tap < s_weights.Length; tap++)
+            // A flat strip (including all the empty sky) is invariant under
+            // the weighted average, regardless of the underlying tile colors.
+            int center = source[index];
+            if (coordinate >= 6 && coordinate + 6 < bound &&
+                source[index - near] == center && source[index + near] == center &&
+                source[index - mid] == center && source[index + mid] == center &&
+                source[index - far] == center && source[index + far] == center)
             {
-                var offset = (tap - 3) * 2;
-                if (offset == 0 || (uint)(coordinate + offset) >= bound)
-                    continue;
-                var neighbor = index + offset * stride;
-                var weight = s_weights[tap] * m_similarity[paletteOffset + colors[neighbor]];
-                total += weight * source[neighbor];
-                weightTotal += weight;
+                destination[index] = (byte)center;
+                continue;
             }
-            destination[index] = (byte)(total / weightTotal);
+            // Sample symmetric pairs with weights 3, 2 and 1. The center
+            // always has weight 4 times the maximum similarity (24).
+            int palette = colors[index] * 256;
+            int total = center * 96, weights = 96;
+            for (int step = 1; step <= 3; step++)
+            {
+                int distance = step * 2;
+                int offset = distance * stride;
+                if (coordinate >= distance)
+                {
+                    int w = (4 - step) * similarity[palette + colors[index - offset]];
+                    total += w * source[index - offset];
+                    weights += w;
+                }
+                if (coordinate + distance < bound)
+                {
+                    int w = (4 - step) * similarity[palette + colors[index + offset]];
+                    total += w * source[index + offset];
+                    weights += w;
+                }
+            }
+            destination[index] = (byte)(total / weights);
         }
     }
 }

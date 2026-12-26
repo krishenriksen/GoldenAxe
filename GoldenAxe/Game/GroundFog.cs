@@ -28,13 +28,15 @@ internal static class GroundFog
         var height = camp ? (flame?.Y ?? 145) - 38 : 103 + game.ViewCamera.Y - initialCameraY;
         screen.FogColor = tint ?? (camp ? new Rgb(175, 188, 204) : new Rgb(190, 203, 206));
         screen.FogOpacity = opacityScale;
+        var fog = screen.GetFogBuffer();
+        int width = screen.Width;
 
         var time = game.TickCount;
         var broadRadius = camp ? 17 : 26;
         var thinRadius = camp ? 8 : 13;
         var broadStrength = camp ? 60 : 88;
         var thinStrength = camp ? 29 : 36;
-        for (var x = 0; x < screen.Width; x++)
+        for (var x = 0; x < width; x++)
         {
             var worldX = x - game.DisplayX;
             var slow = worldX - time * 0.18;
@@ -48,8 +50,10 @@ internal static class GroundFog
             var fireDx = flame.HasValue ? (x - flame.Value.X) / 60 : 0;
             for (var y = top; y <= bottom; y++)
             {
-                var opacity = broad * Falloff((y + 0.5 - broadY) / broadRadius) +
-                              thin * Falloff((y + 0.5 - thinY) / thinRadius);
+                var broadEdge = Math.Clamp((1 - Math.Abs((y + 0.5 - broadY) / broadRadius)) / 0.52, 0, 1);
+                var thinEdge = Math.Clamp((1 - Math.Abs((y + 0.5 - thinY) / thinRadius)) / 0.52, 0, 1);
+                var opacity = broad * (broadEdge * broadEdge * (3 - 2 * broadEdge)) +
+                              thin * (thinEdge * thinEdge * (3 - 2 * thinEdge));
                 if (flame.HasValue)
                 {
                     var fireDy = (y - flame.Value.Y) / 61;
@@ -57,14 +61,8 @@ internal static class GroundFog
                 }
 
                 if (opacity >= 1)
-                    screen.SetFogPixel(y * screen.Width + x, (byte)opacity);
+                    fog[y * width + x] = (byte)opacity;
             }
         }
-    }
-
-    private static double Falloff(double distance)
-    {
-        var edge = Math.Clamp((1 - Math.Abs(distance)) / 0.52, 0, 1);
-        return edge * edge * (3 - 2 * edge);
     }
 }

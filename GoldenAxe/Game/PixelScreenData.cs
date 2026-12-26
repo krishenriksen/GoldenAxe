@@ -196,17 +196,20 @@ public class PixelScreenData
 
     internal Span<byte> GetMagicLightBuffer() => m_magicLight ??= new byte[Pixels.Length];
 
-    internal void SetFogPixel(int offset, byte opacity)
-    {
-        m_fog ??= new byte[Pixels.Length];
-        m_fog[offset] = opacity;
-    }
+    internal Span<byte> GetFogBuffer() => m_fog ??= new byte[Pixels.Length];
+    internal Span<byte> GetLightBuffer() => m_light ??= new byte[Pixels.Length];
 
     internal void CopyToBgra(Span<int> destination, bool applyOutputCurve = true)
     {
         if (m_hasBgraFrame)
         {
             m_bgraFrame.AsSpan().CopyTo(destination);
+        }
+        else if (Painting != null && Painting.Fade == 255 && m_surfaceFade == 256 &&
+                 applyOutputCurve && OutputColorCurve != null)
+        {
+            CopyPaintedFrame(destination, OutputColorCurve);
+            return;
         }
         else
         {
@@ -227,6 +230,89 @@ public class PixelScreenData
         }
     }
 
+    private static int AdjustColor(int pixel, byte[] curve) =>
+        curve[pixel & 255] | curve[(pixel >> 8) & 255] << 8 |
+        curve[(pixel >> 16) & 255] << 16 | (pixel & unchecked((int)0xff000000));
+
+    // At full brightness, fold the common scenery cases and the contrast
+    // pass into one loop. Avoid per-pixel calls in the browser WASM interpreter.
+    private void CopyPaintedFrame(Span<int> destination, byte[] curve)
+    {
+        int black = curve[0] * 0x010101;
+        var coverage = Painting.Weights;
+        var pixels = Pixels;
+        var palette = Palette;
+        var terrainOpacity = TerrainShadeOpacity;
+        var light = LightColor;
+        var magic = MagicLightColor;
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            ref readonly var surface = ref m_surfaces[i];
+            int weight = surface.Exposure == 0 ? 0 : coverage[i];
+            int flame = m_light == null ? 0 : m_light[i];
+            int spell = m_magicLight == null ? 0 : m_magicLight[i];
+            int fog = m_fog == null ? 0 : m_fog[i];
+            int smoke = m_smoke == null ? 0 : m_smoke[i];
+            if (surface.Exposure == 0 || m_dust != null && m_dust[i].Opacity != 0 ||
+                weight != 255 && ((spell | smoke) != 0 ||
+                    m_translucent != null && m_translucent[i].Opacity != 0 ||
+                    m_refraction != null && m_refraction[i].Weight != 0))
+            {
+                destination[i] = AdjustColor(weight == 0 ? GetColorAtOffset(i).Bgra : Paint(i, weight), curve);
+                continue;
+            }
+
+            int terrain = terrainOpacity == 0 ? 0 : m_terrainShade[i] * terrainOpacity / 255;
+            int shadow = m_shade == null ? 0 : m_shade[i];
+            int shade = Math.Min(245, terrain + shadow + 10);
+            int glow = Math.Max(flame, spell);
+            int haze = Math.Max(smoke, fog / 3);
+            if (weight == 255 && (glow | haze) == 0)
+            {
+                destination[i] = (shade << 24) | black;
+                continue;
+            }
+
+            // Partial coverage keeps the underlying tile relief. Match the
+            // rounding order of SurfaceLight.Apply, GetColorAtOffset and Composite.
+            int r = 0, g = 0, b = 0;
+            if (weight != 255)
+            {
+                var color = palette[pixels[i]];
+                r = Math.Clamp((color.R * surface.Exposure >> 7) + surface.Red, 0, 255);
+                g = Math.Clamp((color.G * surface.Exposure >> 7) + surface.Green, 0, 255);
+                b = Math.Clamp((color.B * surface.Exposure >> 7) + surface.Blue, 0, 255);
+                if (fog != 0)
+                {
+                    int mist = fog * FogOpacity / 255;
+                    r = (r * (255 - mist) + FogColor.R * mist) / 255;
+                    g = (g * (255 - mist) + FogColor.G * mist) / 255;
+                    b = (b * (255 - mist) + FogColor.B * mist) / 255;
+                }
+                int brightness = (255 - shadow) * (255 - terrain) / 255;
+                r = r * brightness / 255;
+                g = g * brightness / 255;
+                b = b * brightness / 255;
+                if (flame != 0)
+                {
+                    r += (255 - r) * light.R * flame / (255 * 255);
+                    g += (255 - g) * light.G * flame / (255 * 255);
+                    b += (255 - b) * light.B * flame / (255 * 255);
+                }
+            }
+            var tint = haze > glow ? s_hazeColor : spell > flame ? magic : light;
+            glow = Math.Max(haze, glow);
+            int alpha = 255 - weight * (255 - shade) / 255 * (255 - glow) / 255;
+            int lit = glow * weight / 255;
+            int tile = 255 - weight;
+            if (lit == 0) tint = Rgb.Black;
+            destination[i] = (alpha << 24) | curve[(r * tile + tint.R * lit) / alpha] << 16 |
+                curve[(g * tile + tint.G * lit) / alpha] << 8 | curve[(b * tile + tint.B * lit) / alpha];
+        }
+    }
+
+    private static readonly Rgb s_hazeColor = new(166, 189, 199);
+
     private int Paint(int i, int weight)
     {
         var terrain = TerrainShadeOpacity == 0 ? 0 : m_terrainShade[i] * TerrainShadeOpacity / 255;
@@ -237,7 +323,7 @@ public class PixelScreenData
         int haze = Math.Max(m_smoke?[i] ?? 0, (m_fog?[i] ?? 0) / 3);
         if (haze > glow)
         {
-            light = new PixelColor(166, 189, 199);
+            light = s_hazeColor;
             glow = haze * Painting.Fade / 255;
         }
         if (m_dust != null && m_dust[i].Opacity != 0)

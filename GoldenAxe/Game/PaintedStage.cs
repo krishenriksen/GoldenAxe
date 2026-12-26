@@ -98,23 +98,27 @@ internal sealed class PaintedStage
     {
         if (p.X >= m_width || p.X + p.Width <= 0) return;
         Panels[Count++] = p;
-        for (int x = Math.Max(0, p.X); x < Math.Min(m_width, p.X + p.Width); x++)
+        int top = Math.Max(0, p.Y), bottom = Math.Min(ArcadeData.Height, p.Y + p.Height);
+        if (top >= bottom) return;
+        int left = Math.Max(0, p.X), right = Math.Min(m_width, p.X + p.Width);
+        // Panel opacity varies only along X. Compute one scanline per camera
+        // position and copy it without touching other panels in the same row.
+        var row = m_blend.AsSpan(top * m_width + left, right - left);
+        for (int x = left; x < right; x++)
         {
             int dx = x - p.X;
             int alpha = 255;
             if (dx < p.FadeLeft) alpha = dx * 255 / p.FadeLeft;
             if (p.Width - dx < p.FadeRight) alpha = (p.Width - dx) * 255 / p.FadeRight;
             var t = alpha / 255.0;
-            alpha = (int)Math.Round(255 * t * t * (3 - 2 * t));
-            for (int y = Math.Max(0, p.Y); y < Math.Min(ArcadeData.Height, p.Y + p.Height); y++)
-            {
-                int i = y * m_width + x;
-                m_blend[i] = alpha;
-            }
+            row[x - left] = (int)Math.Round(255 * t * t * (3 - 2 * t));
         }
+        for (int y = top + 1; y < bottom; y++)
+            row.CopyTo(m_blend.AsSpan(y * m_width + left));
     }
 
     internal int Coverage(int i) => m_blend[i];
+    internal ReadOnlySpan<int> Weights => m_blend;
 
     // In the browser the remaining alpha reveals the full resolution painting underneath.
     internal int Composite(int i, int original, int weight, int shade, int glow, PixelColor light)

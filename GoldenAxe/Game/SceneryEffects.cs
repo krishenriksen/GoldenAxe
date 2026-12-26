@@ -74,6 +74,8 @@ internal sealed partial class ArcadeRenderer
 
     private static void DrawSunbeams(PixelScreenData screen, int tick, int u, int v)
     {
+        // The scenery pass precedes all light-attenuating sprites.
+        var light = screen.GetLightBuffer();
         // Pair each broad shaft with a fine sliver of light. Both disperse in the mist.
         ReadOnlySpan<int> gaps = [169, 186, 358, 386, 547, 566, 705, 729, 929, 946];
         for (int i = 0; i < gaps.Length; i++)
@@ -95,7 +97,8 @@ internal sealed partial class ArcadeRenderer
                 {
                     var dx = (x - center) / width;
                     var falloff = 1 - dx * dx;
-                    screen.LightPixel(y * screen.Width + x, (byte)(brightness * falloff * falloff));
+                    int offset = y * screen.Width + x;
+                    light[offset] = (byte)Math.Min(255, light[offset] + (byte)(brightness * falloff * falloff));
                 }
             }
         }

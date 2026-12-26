@@ -11,6 +11,48 @@ public class SceneryLightingTests
     [OneTimeSetUp]
     public void Load() => m_forest = new ArcadeData(ArcadeData.AssetDirectory);
 
+    [TestCase(420, 64)]
+    [TestCase(838, 0)]
+    [TestCase(1024, 420)]
+    public void PaintedFrameMatchesSeparateLightingAndContrastPasses(int width, int camera)
+    {
+        var screen = new PixelScreenData(width, ArcadeData.Height, m_forest.Palette);
+        var game = new Game(m_forest, partners: [1, 2]) { ViewWidth = width };
+        game.ViewCamera.Reset(-camera, m_forest.CameraY);
+        var renderer = new ArcadeRenderer(m_forest) { BrowserPresentation = true };
+        renderer.Draw(screen, game);
+        Assert.That(screen.Painting.Fade, Is.EqualTo(255));
+        var curve = Enumerable.Range(0, 256).Select(i => (byte)(i * i / 255)).ToArray();
+        screen.OutputColorCurve = curve;
+
+        // Exercise both solid paintings and the partially covered crossing
+        // with overlapping lighting, shadows, particles and sprite pixels.
+        screen.MagicLightColor = new Rgb(100, 160, 255);
+        var magic = screen.GetMagicLightBuffer();
+        for (int i = 0; i < magic.Length; i++)
+        {
+            if (i % 7 == 0) magic[i] = (byte)i;
+            if (i % 11 == 0) screen.ShadePixel(i, (byte)(i >> 2));
+            if (i % 13 == 0) screen.SmokePixel(i, 101, 42);
+            if (i % 17 == 0) screen.LightPixel(i, 90);
+            if (i % 23 == 0) screen.DustPixel(i, m_forest.White, 127);
+            if (i % 31 == 0) screen.SetPixelAtOffset(i, m_forest.White);
+            if (i % 41 == 0) screen.RefractPixel(i, i / 2, 94);
+        }
+
+        var expected = new int[screen.Pixels.Length];
+        var actual = new int[expected.Length];
+        screen.CopyToBgra(expected, applyOutputCurve: false);
+        for (int i = 0; i < expected.Length; i++)
+        {
+            int pixel = expected[i];
+            expected[i] = (pixel & unchecked((int)0xff000000)) | curve[(pixel >> 16) & 255] << 16 |
+                curve[(pixel >> 8) & 255] << 8 | curve[pixel & 255];
+        }
+        screen.CopyToBgra(actual);
+        Assert.That(actual.AsSpan().SequenceEqual(expected), Is.True);
+    }
+
     [Test]
     public void LightIsAppliedBeforeOverlaysAndRespectsBlackFades()
     {

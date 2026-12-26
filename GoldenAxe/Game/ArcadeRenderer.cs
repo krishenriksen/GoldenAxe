@@ -1610,8 +1610,24 @@ internal sealed partial class ArcadeRenderer
         Sprite(screen, 646, 0x40, screen.Width - 72 - frame.Ox, 48 - frame.Oy, false);
     }
 
-    private byte Color(int red, int green, int blue) => (byte)Enumerable.Range(0, m_data.StaticPaletteCount)
-        .OrderBy(i => Math.Pow(m_data.Palette[i].R - red, 2) + Math.Pow(m_data.Palette[i].G - green, 2) + Math.Pow(m_data.Palette[i].B - blue, 2)).First();
+    // Running kicks up several dust puffs, each sampled against the ground
+    // every frame. Keep the first nearest palette entry on ties.
+    private byte Color(int red, int green, int blue)
+    {
+        int best = 0, distance = int.MaxValue;
+        var palette = m_data.Palette;
+        for (int i = 0; i < m_data.StaticPaletteCount; i++)
+        {
+            var color = palette[i];
+            int r = color.R - red, g = color.G - green, b = color.B - blue;
+            int squared = r * r + g * g + b * b;
+            if (squared >= distance) continue;
+            best = i;
+            distance = squared;
+            if (distance == 0) break;
+        }
+        return (byte)best;
+    }
 
     internal static int MeterLeft(Game game, int index) => game.Players.Length == 3
         ? 92 + index * (game.ViewWidth - 196) / 2 : index == 0 ? 104 : game.ViewWidth - 104;
