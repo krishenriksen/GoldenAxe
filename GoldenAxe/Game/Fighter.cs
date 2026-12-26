@@ -43,10 +43,13 @@ internal sealed class Fighter
     public int NextSpecial;
     public double TargetX, TargetZ;
     public int BossHealthLimit;
+    public int SpawnHealth, HealthBeforeHit, LastDamageTick;
     public int NextChuckleAge = -1;
     public SpawnDefinition EntranceDoor;
     public int PetrifiedTick;
     public int PickupTick = -1;
+    public Equipment Gear;
+    public int GearPickupTick = -1, GearNotice, ShieldReadyTick;
     public int RespawnTick = -1;
     public Fighter Mount, Rider, Victim, HeldBy, Owner, PendingMount;
     public int PlayerIndex { get; set; }

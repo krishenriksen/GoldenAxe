@@ -1,3 +1,4 @@
+import {drawEquipment,drawLoadouts} from './equipment.js';
 import {shockwave} from './rift.js';
 import {drawEffect} from './effects.js';
 // Measure the opaque ink once per cell. The game supplies the destination
@@ -201,7 +202,7 @@ export function drawActors(ctx,v,width,heap){
     const h=prone?w*src.h/src.w:v[j+6];
     if(x+w/2<=0 || x-w/2>=width)return;
     const seated=sheet===axRiderSheet || sheet===9;
-    const breath=v[j+8]>>>8;
+    const breath=(v[j+8]>>>8)&255;
     const lift=breath && !reducedMotion.matches ? h*(seated ? .014 : .021)*breath/255 : 0;
     ctx.save();
     // Clip only where a later arcade draw crossed this actor. Combine adjacent
@@ -362,10 +363,11 @@ function meter(ctx,v,j,index){
   }
   for(let i=0;i<potions;i++)bottle(ctx,x+5.5+i*10,26);
 }
-function health(ctx,v,j,index,width,portraits){
+function health(ctx,v,j,index,width,portraits,gear){
   const count=v[38],slots=v[37];
   const offset=count===3?(index*2+1)*width/6-92:index===0?0:width-168;
   const start=offset+128-slots*24;
+  drawEquipment(ctx,gear,index,v[j],start+slots*12,type);
   if(count>1)type(ctx,'P'+(index+1),start-14,211,9);
   for(let bar=0;bar<slots;bar++){
     const x=start+bar*24, filled=Math.min(1,Math.max(0,v[j+1]/100-bar));
@@ -388,7 +390,7 @@ function health(ctx,v,j,index,width,portraits){
 export const goSword=new Image();
 goSword.src=new URL('./go.svg',import.meta.url);
 
-export function drawPrompts(ctx,view,j,width){
+export function drawPrompts(ctx,view,j,width,gear){
   if(view[j])ctx.drawImage(goSword,width-72,48,64,36);
   const end=view[j+1],paused=view[j+2],saved=view[j+3];
   if(!end && !paused && !saved)return;
@@ -398,7 +400,7 @@ export function drawPrompts(ctx,view,j,width){
     ctx.globalAlpha=Math.abs(end)/255;
     type(ctx,end<0?'GAME OVER':'STAGE CLEAR',width/2,105,14);
   }
-  if(paused)type(ctx,'PAUSE',width/2,117,14);
+  if(paused && (!gear || !drawLoadouts(ctx,view,gear,width,type,inset)))type(ctx,'PAUSE',width/2,117,14);
   if(saved){
     ctx.globalAlpha=saved/255;
     type(ctx,'SAVED',width/2,48,10);
@@ -406,9 +408,43 @@ export function drawPrompts(ctx,view,j,width){
   ctx.restore();
 }
 
-export function drawHud(ctx,portraits,v,width){
+// Draw after the fighters so another sprite cannot obscure a damaged enemy's bar.
+// Reuse the placement buffer for the renderer's maximum of 128 poses.
+const barPositions=new Float32Array(128*2);
+function enemyBars(ctx,v,width){
+  const opacity=ctx.globalAlpha;
+  let used=0;
+  for(let i=v[70]-1;i>=0;i--){
+    const j=72+i*10,packed=v[j+8],health=(packed>>>16)&255;
+    if(!health)continue;
+    const center=v[j+3]+v[j+5]/2,feet=v[j+4];
+    if(center<0 || center>=width || feet<8 || feet-v[j+6]>=224)continue;
+    const x=Math.max(2,Math.min(width-30,center-14));
+    let y=Math.max(2,feet-v[j+6]-9);
+    // Keep the closest fighter's bar in place and stack overlapping ones above it.
+    for(let k=0;k<used;){
+      if(Math.abs(x-barPositions[k])<30 && Math.abs(y-barPositions[k+1])<7){
+        y=barPositions[k+1]-7;
+        k=0;
+      }else k+=2;
+    }
+    if(y<2)continue;
+    barPositions[used++]=x;
+    barPositions[used++]=y;
+    ctx.globalAlpha=opacity*(v[14]/255)*(health===255 ? .86 : 1);
+    inset(ctx,x,y,28,4.6);
+    const fill=Math.max(.65,25.6*health/255),trail=25.6*(packed>>>24)/255;
+    if(trail>fill)metal(ctx,x+1.2,y+1.1,trail,2.4,.45,'#ffde87');
+    metal(ctx,x+1.2,y+1.1,fill,2.4,Math.min(.45,fill/2),
+      gradient(ctx,y+1.1,2.4,['#ffbea0','#ff4835','#b00818','#690715']));
+  }
+  ctx.globalAlpha=opacity;
+}
+
+export function drawHud(ctx,portraits,v,width,gear){
   ctx.save();
   ctx.globalAlpha=v[34]/255;
+  enemyBars(ctx,v,width);
   type(ctx,'STAGE '+v[35],15,24,13.5);
   if(v[15]>0){
     ctx.save();
@@ -425,7 +461,7 @@ export function drawHud(ctx,portraits,v,width){
   for(let i=0;i<v[38];i++){
     const j=40+10*i;
     meter(ctx,v,j,i);
-    health(ctx,v,j,i,width,portraits);
+    health(ctx,v,j,i,width,portraits,gear);
   }
   ctx.restore();
 }

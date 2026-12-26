@@ -80,6 +80,48 @@ public class FighterArtworkTests
     }
 
     [Test]
+    public void EnemyHealthTracksASwingAndFadesTheLostPortionOnGameTicks()
+    {
+        foreach (var difficulty in new[] { Difficulty.Easy, Difficulty.Arcade, Difficulty.Hard })
+        {
+            var game = new Game(m_forest, random: new Random(0), difficulty: difficulty);
+            var knight = game.Add(ActorKind.Knight, Moves.Knight, 0x86, 48, game.Hero.X + 43, game.Hero.Z);
+            knight.Cooldown = 1000;
+            int full = knight.Health;
+            Assert.That(EnemyBar.For(knight, 0), Is.EqualTo(new EnemyBar(255, 255)));
+            for (int tick = 0; tick < 30 && knight.Health == full; tick++)
+                game.Tick(new GameInput(Attack: true));
+            Assert.That(knight.Health, Is.InRange(1, full - 1));
+            var bar = EnemyBar.For(knight, game.TickCount);
+            Assert.That(bar.Health, Is.EqualTo(knight.Health * 255 / full));
+            Assert.That(bar.Trail, Is.EqualTo(255));
+            Assert.That(EnemyBar.For(knight, game.TickCount + 12).Trail, Is.InRange(bar.Health + 1, 254));
+            Assert.That(EnemyBar.For(knight, game.TickCount + 21).Trail, Is.EqualTo(bar.Health));
+            knight.Health = 0;
+            Assert.That(EnemyBar.For(knight, game.TickCount), Is.EqualTo(default(EnemyBar)));
+        }
+    }
+
+    [TestCase(0)]
+    [TestCase(10)]
+    [TestCase(13)]
+    public void OnlyLivingEnemiesWithoutNamedMetersGetOverheadBars(int area)
+    {
+        var data = area == 0 ? m_forest : m_forest.RiftArea(area);
+        var game = new Game(data, partners: [1, 2]);
+        var screen = new PixelScreenData(game.ViewWidth, ArcadeData.Height, data.Palette);
+        var renderer = new ArcadeRenderer(data) { BrowserPresentation = true };
+        var kind = area switch { 0 => ActorKind.Heninger, 10 => ActorKind.ReefRaider, _ => ActorKind.TuskMariner };
+        var enemy = game.Add(kind, Moves.Heninger, 0x18, 12, game.Hero.X + 80, game.Hero.Z);
+        enemy.Health = 6;
+        renderer.Draw(screen, game);
+        Assert.That(renderer.Poses.Single(p => p.Bar.Health > 0).Bar.Health, Is.EqualTo(6 * 255 / enemy.SpawnHealth));
+        enemy.BossHealthLimit = enemy.SpawnHealth;
+        renderer.Draw(screen, game);
+        Assert.That(renderer.Poses.All(p => p.Bar.Health == 0), Is.True);
+    }
+
+    [Test]
     public void BreathingExcludesSkeletonsAndFallenEnemies()
     {
         var game = new Game(m_forest);

@@ -39,7 +39,9 @@ internal static partial class Port
     // Slots 18..33 describe the painting, 34..69 the HUD, and 70 onward the actor list.
     // Keep prompts and album data outside both the pose list and variable-length map data.
     const int PromptOffset = 72 + FighterArtwork.Limit * 10;
-    static readonly int[] view = GC.AllocateArray<int>(PromptOffset + 4 + VictoryAlbum.PresentationSize, pinned: true);
+    const int GearOffset = PromptOffset + 4 + VictoryAlbum.PresentationSize;
+    // Count, three ten-word player records, then five words per ground item.
+    static readonly int[] view = GC.AllocateArray<int>(GearOffset + 31 + GearDrop.Limit * 5, pinned: true);
     [JSExport] public static unsafe int Presentation()
     {
         var (card, opacity) = game.Artwork;
@@ -47,7 +49,8 @@ internal static partial class Port
         view[PromptOffset + 1] = game.EndMessage;
         view[PromptOffset + 2] = game.Paused ? 1 : 0;
         view[PromptOffset + 3] = game.SavedOpacity;
-        game.WriteAlbum(view.AsSpan(PromptOffset + 4));
+        game.WriteAlbum(view.AsSpan(PromptOffset + 4, VictoryAlbum.PresentationSize));
+        view[GearOffset] = 0;
         view[0] = (int)card;
         view[3] = 0;
         view[1] = (int)Math.Round(opacity * 255);
@@ -160,6 +163,7 @@ internal static partial class Port
                 for (int level = 1; level < actor.Character.MagicLevels; level++)
                     view[j+4+level] = actor.Character.MagicThresholds[level];
             }
+            WriteEquipment(scene, art?.ShiftX ?? 0, art?.ShiftY ?? 0);
             fixed (byte* mask = game.PoseDepth) view[71] = (int)mask;
             for (int i = 0; i < game.Poses.Count; i++)
             {
@@ -173,8 +177,8 @@ internal static partial class Port
                 view[j+5] = pose.Bounds.Width;
                 view[j+6] = pose.Bounds.Height;
                 view[j+7] = pose.Facing;
-                // Two independent bytes in the same slot keep the ten-word pose layout.
-                view[j+8] = pose.Opacity | (pose.Breath << 8);
+                // Four bytes keep the ten-word pose layout and the rest of the frame intact.
+                view[j+8] = pose.Opacity | (pose.Breath << 8) | (pose.Bar.Health << 16) | (pose.Bar.Trail << 24);
                 if (pose.Effect != null)
                 {
                     fixed (byte* rgba = pose.Effect) view[j+9] = (int)rgba;
@@ -187,6 +191,37 @@ internal static partial class Port
         }
         fixed (int* p = view) return (int)p;
     }
+    private static void WriteEquipment(Game scene, int dx, int dy)
+    {
+        foreach (var player in scene.Players)
+        {
+            int j = GearOffset + 1 + player.PlayerIndex * 10;
+            view[j] = player.Gear.Weapon;
+            view[j+1] = player.Gear.Shield;
+            view[j+2] = player.Gear.Armor;
+            view[j+3] = Math.Max(0, player.ShieldReadyTick - scene.TickCount);
+            view[j+4] = player.Gear.ShieldRecharge;
+            view[j+5] = player.GearPickupTick < 0 ? 0 : player.GearNotice;
+            view[j+6] = scene.TickCount - player.GearPickupTick;
+            var point = scene.ProjectView(player.X, player.Z, player.Y);
+            view[j+7] = (int)Math.Round(point.X) + dx;
+            view[j+8] = (int)Math.Round(point.Y) + dy;
+            view[j+9] = player.Facing;
+        }
+        view[GearOffset] = scene.Drops.Count;
+        for (int i = 0; i < scene.Drops.Count; i++)
+        {
+            var drop = scene.Drops[i];
+            var point = scene.ProjectView(drop.X, drop.Z, drop.Y);
+            int j = GearOffset + 31 + i * 5;
+            view[j] = (int)drop.Slot;
+            view[j+1] = drop.Level;
+            view[j+2] = (int)Math.Round(point.X) + dx;
+            view[j+3] = (int)Math.Round(point.Y) + dy;
+            view[j+4] = scene.TickCount - drop.Tick;
+        }
+    }
+
     [JSExport]
     public static void Online(int hero, int partner, int third, int difficulty, int seed) =>
         game.StartOnline(hero, partner, difficulty, seed, third);

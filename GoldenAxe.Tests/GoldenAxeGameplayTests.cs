@@ -27,15 +27,40 @@ public class GoldenAxeGameplayTests
 {
     private ArcadeData[] m_areas;
 
+    // Keep the original HP values in tests that audit specific arcade encounters.
+    private sealed class MidpointRandom : Random
+    {
+        public override int Next(int minValue, int maxValue) => minValue + (maxValue - minValue) / 2;
+    }
+
     [OneTimeSetUp]
     public void LoadAreas() => m_areas = Enumerable.Range(0, ArcadeData.AreaCount).Select(i => new ArcadeData(ArcadeData.AssetDirectory, i)).ToArray();
 
+    [TestCase(0, 10, 14)]
+    [TestCase(1, 14, 18)]
+    [TestCase(2, 20, 24)]
+    public void RepeatedSoldiersRollIndividualHealthWithinDifficulty(int difficulty, int min, int max)
+    {
+        var game = new Game(m_areas[0], random: new Random(715), difficulty: (Difficulty)difficulty);
+        var rolls = new HashSet<int>();
+        for (int i = 0; i < 64; i++)
+        {
+            game.Spawn(new SpawnDefinition(4096, 4250, 4240, 0, 0x1a0a8));
+            var enemy = game.Actors[^1];
+            Assert.That(enemy.Health, Is.InRange(min, max));
+            Assert.That(enemy.SpawnHealth, Is.EqualTo(enemy.Health));
+            Assert.That(EnemyBar.For(enemy, 0).Health, Is.EqualTo(255));
+            rolls.Add(enemy.Health);
+        }
+        Assert.That(rolls, Is.EquivalentTo(Enumerable.Range(min, max - min + 1)));
+    }
+
     [TestCase(0, 48, 12)]
     [TestCase(1, 36, 16)]
-    [TestCase(2, 36, 20)]
+    [TestCase(2, 36, 22)]
     public void DifficultySetsHeroAndEnemyHealthAndKeepsItAfterRespawning(int difficulty, int health, int enemyHealth)
     {
-        var game = new Game(m_areas[0], difficulty: (Difficulty)difficulty);
+        var game = new Game(m_areas[0], difficulty: (Difficulty)difficulty, random: new MidpointRandom());
         Assert.That(game.Hero.Health, Is.EqualTo(health));
         Assert.That(game.HeroHealthSlots, Is.EqualTo(health / 12));
         var enemy = game.Add(ActorKind.Heninger, Moves.Heninger, 0x18, 16, game.Hero.X + 60, game.Hero.Z);
@@ -603,12 +628,12 @@ public class GoldenAxeGameplayTests
         while (game.MagicTick < 105)
         {
             game.Tick(default);
-            Assert.That(enemy.Health, Is.EqualTo(64), "Potion fan and dragon entrance must not deal premature damage.");
+            Assert.That(enemy.Health, Is.EqualTo(enemy.SpawnHealth), "Potion fan and dragon entrance must not deal premature damage.");
             Assert.That(game.DragonSmoke, Is.Empty, "The silver head is not a smoke source.");
         }
         game.Tick(default);
         Assert.That(game.ActiveMagicEffects[game.MagicTick].Any(s => s[0] == 681), Is.True);
-        Assert.That(enemy.Health, Is.EqualTo(24), "The dragon deals 40 damage in the arcade.");
+        Assert.That(enemy.Health, Is.EqualTo(enemy.SpawnHealth - 40), "The dragon deals 40 damage in the arcade.");
         while (game.MagicTick >= 0)
             game.Tick(default);
         Assert.That(game.DragonSmoke, Is.Not.Empty);
@@ -1266,7 +1291,7 @@ public class GoldenAxeGameplayTests
         var knight = game.Add(ActorKind.Knight, Moves.Knight, palette, 48, hero.X + 43, hero.Z);
         knight.Facing = -1;
         knight.Cooldown = 1000;
-        for (var tick = 0; tick < 30 && knight.Health == 48; tick++)
+        for (var tick = 0; tick < 30 && knight.Health == knight.SpawnHealth; tick++)
             game.Tick(new GameInput(Attack: true));
         var sparks = game.HitFragments.Where(f => f.Spark).ToArray();
         var plate = m_areas[0].SpritePalette[palette].Skip(1).Take(9).ToArray();
@@ -1287,7 +1312,7 @@ public class GoldenAxeGameplayTests
         var hero = game.Hero;
         var enemy = game.Add(ActorKind.Heninger, Moves.Heninger, 0x18, 16, hero.X + 32, hero.Z);
         enemy.Cooldown = 1000;
-        for (var tick = 0; tick < 30 && enemy.Health == 16; tick++)
+        for (var tick = 0; tick < 30 && enemy.Health == enemy.SpawnHealth; tick++)
             game.Tick(new GameInput(Attack: true));
         Assert.That(game.HitFragments, Is.Not.Empty);
         Assert.That(game.HitFragments.Any(f => f.Spark), Is.False);
@@ -1297,7 +1322,7 @@ public class GoldenAxeGameplayTests
     [TestCase(0x2a358)]
     public void BothKnightVariantsSpawnWithFullHealth(int routine)
     {
-        var game = new Game(m_areas[0]);
+        var game = new Game(m_areas[0], random: new MidpointRandom());
         game.Spawn(new SpawnDefinition((int)game.Progress, (int)game.Hero.X + 80, (int)game.Hero.Z, 0, routine));
         Assert.That(game.Actors.Single(a => a.Kind == ActorKind.Knight).Health, Is.EqualTo(48));
     }
@@ -1523,7 +1548,7 @@ public class GoldenAxeGameplayTests
 
         for (var tick = 0; tick < 50 && enemy.State != FighterState.Hurt; tick++)
             game.Tick(new GameInput(Attack: true));
-        Assert.That(enemy.Health, Is.LessThan(16));
+        Assert.That(enemy.Health, Is.LessThan(enemy.SpawnHealth));
         Assert.That(enemy.State, Is.EqualTo(FighterState.Hurt));
         Assert.That(enemy.Animation.Index, Is.EqualTo(1));
         var hitX = enemy.X;
@@ -2238,7 +2263,7 @@ public class GoldenAxeGameplayTests
 
         Assert.That(hero.X, Is.GreaterThanOrEqualTo(4840));
         Assert.That(enemy.State, Is.EqualTo(FighterState.Falling));
-        Assert.That(enemy.Health, Is.EqualTo(16), "The enemy walked off the edge without taking a hit.");
+        Assert.That(enemy.Health, Is.EqualTo(enemy.SpawnHealth), "The enemy walked off the edge without taking a hit.");
         Assert.That(game.Ground(enemy.X, enemy.Z), Is.GreaterThanOrEqualTo(5248));
 
         for (var tick = 0; tick < 120 && !enemy.IsGone; tick++)
@@ -2268,7 +2293,7 @@ public class GoldenAxeGameplayTests
             game.Tick(new GameInput(Z: 1));
         Assert.That(enemy.State, Is.EqualTo(FighterState.Falling));
         Assert.That(enemy.Z, Is.GreaterThanOrEqualTo(4320));
-        Assert.That(enemy.Health, Is.EqualTo(16));
+        Assert.That(enemy.Health, Is.EqualTo(enemy.SpawnHealth));
     }
 
     [Test]
@@ -2351,7 +2376,7 @@ public class GoldenAxeGameplayTests
     [TestCase(-1, 16)]
     public void SoldierKnockbackMatchesArcadeFlightAndLanding(int direction, int health)
     {
-        var game = new Game(m_areas[0]);
+        var game = new Game(m_areas[0], random: new MidpointRandom());
         var hero = game.Hero;
         hero.X = game.Progress + 150;
         hero.Z = 4263;
@@ -2397,7 +2422,7 @@ public class GoldenAxeGameplayTests
         for (var tick = 0; tick < 8 && enemy.State != FighterState.Flying; tick++)
             game.Tick(default);
         Assert.That(enemy.State, Is.EqualTo(FighterState.Flying));
-        Assert.That(enemy.Health, Is.EqualTo(12));
+        Assert.That(enemy.Health, Is.EqualTo(enemy.SpawnHealth - 4));
 
         for (var tick = 0; tick < 160 && !enemy.IsGone; tick++)
             game.Tick(default);
@@ -2504,8 +2529,8 @@ public class GoldenAxeGameplayTests
             game.Tick(default);
 
         Assert.That(hero.State, Is.EqualTo(FighterState.Idle));
-        Assert.That(below.Health, Is.EqualTo(32), "The plunge persists after release and hits once.");
-        Assert.That(otherLane.Health, Is.EqualTo(48));
+        Assert.That(below.Health, Is.EqualTo(below.SpawnHealth - 16), "The plunge persists after release and hits once.");
+        Assert.That(otherLane.Health, Is.EqualTo(otherLane.SpawnHealth));
         Assert.That(hero.Vx, Is.Zero, "The next jump starts without leftover run momentum.");
     }
 
@@ -3297,7 +3322,7 @@ public class GoldenAxeGameplayTests
             }
             game.Tick(default);
         }
-        Assert.That(enemies.Select(a => a.Health), Is.EqualTo(new[] { 95, 95 }), "Each target takes one body impact.");
+        Assert.That(enemies.Select(a => a.SpawnHealth - a.Health), Is.EqualTo(new[] { 4, 4 }), "Each target takes one body impact.");
         Assert.That(beast.Rider, Is.SameAs(hero));
         Assert.That(hero.Mount, Is.SameAs(beast));
         Assert.That((hero.X, hero.Z, hero.Y), Is.EqualTo((beast.X, beast.Z, beast.Y)));
@@ -3391,7 +3416,7 @@ public class GoldenAxeGameplayTests
         for (var tick = 0; tick < 500 && game.MagicTick >= 0; tick++)
             game.Tick(default);
         Assert.That(game.MagicTick, Is.EqualTo(-1));
-        Assert.That(enemy.Health, Is.EqualTo(12));
+        Assert.That(enemy.Health, Is.EqualTo(enemy.SpawnHealth - 4));
         Assert.That(hero.Health, Is.EqualTo(Game.MaxHeroHealth));
         Assert.That(hero.Mount, Is.SameAs(beast));
         game.Tick(new GameInput(X: 1));
@@ -3702,7 +3727,7 @@ public class GoldenAxeGameplayTests
         Assert.That(beast.Rider, Is.Null);
         foreach (var enemy in enemies)
         {
-            Assert.That(enemy.Health, Is.EqualTo(lethal ? 0 : 28), "Magic should deal its damage once.");
+            Assert.That(enemy.Health, Is.EqualTo(lethal ? 0 : enemy.SpawnHealth - 4), "Magic should deal its damage once.");
             Assert.That(enemy.Mount, Is.Null);
             Assert.That(enemy.State, Is.EqualTo(FighterState.Collapsing));
             Assert.That(enemy.Vulnerable, Is.False);
@@ -3758,7 +3783,7 @@ public class GoldenAxeGameplayTests
     public void FullGiliusMagicKillsTheAmazonButNotTheTurtleVillageSkeleton()
     {
         var data = m_areas[1];
-        var game = new Game(data, character: 2);
+        var game = new Game(data, character: 2, random: new MidpointRandom());
         var hero = game.Hero;
         for (var i = game.Potions; i < game.Character.PotionCapacity; i++)
             game.Add(ActorKind.Potion, Moves.Thief, 0x4a, 1, hero.X, hero.Z);
@@ -3901,7 +3926,7 @@ public class GoldenAxeGameplayTests
     {
         var data = m_areas[4];
         var spawn = data.Spawns.Single(s => s.Routine == 0x2538a && s.Trigger == trigger);
-        var game = new Game(data);
+        var game = new Game(data, random: new MidpointRandom());
         AdvanceTo(game, trigger);
         game.Hero.X = game.Progress + 65;
         game.Hero.Invulnerable = 10000;
@@ -4019,7 +4044,7 @@ public class GoldenAxeGameplayTests
     [Test]
     public void CastleKnightsWaitForThreeAndTwoRemainingEncounterSlots()
     {
-        var game = new Game(m_areas[4]);
+        var game = new Game(m_areas[4], random: new MidpointRandom());
         AdvanceTo(game, 4900);
         game.Tick(default);
         var knights = game.Actors.Where(a => a.Kind == ActorKind.Knight).ToArray();
@@ -4043,7 +4068,7 @@ public class GoldenAxeGameplayTests
     [Test]
     public void CastleThroneSpawnsAdderSeparatelyFromHisThreeGatedGuards()
     {
-        var game = new Game(m_areas[4]);
+        var game = new Game(m_areas[4], random: new MidpointRandom());
         AdvanceTo(game, 5312);
         var survivor = game.Add(ActorKind.Heninger, Moves.Heninger, 0x1a, 16, game.Hero.X + 100, game.Hero.Z);
         game.Tick(default);
@@ -4065,7 +4090,7 @@ public class GoldenAxeGameplayTests
     public void FinalEagleWaveReservesFiveActorsAndReleasesThemAtTheSetSixGates()
     {
         var data = m_areas[3];
-        var game = new Game(data);
+        var game = new Game(data, random: new MidpointRandom());
         AdvanceTo(game, 5312);
         game.Hero.Invulnerable = 10000;
         game.Hero.X = game.Progress + 60;
@@ -4299,7 +4324,7 @@ public class GoldenAxeGameplayTests
     public void SoloFightersSpawnWithTheAuditedHealth(int area, int routine, int health)
     {
         var data = m_areas[area];
-        var game = new Game(data);
+        var game = new Game(data, random: new MidpointRandom());
         game.Spawn(data.Spawns.First(s => s.Routine == routine));
         Assert.That(game.Actors.Single(a => a.IsEnemy).Health, Is.EqualTo(health));
     }
@@ -4308,7 +4333,7 @@ public class GoldenAxeGameplayTests
     public void ForestReinforcementsHoldUntilTheFirstFightersAreCleared()
     {
         var data = m_areas[0];
-        var game = new Game(data);
+        var game = new Game(data, random: new MidpointRandom());
         AdvanceTo(game, 4173);
         game.Tick(default);
         Assert.That(game.Actors.Single(actor => actor.Kind == ActorKind.Heninger).Health, Is.EqualTo(8));
@@ -4488,7 +4513,7 @@ public class GoldenAxeGameplayTests
 
         Assert.That(front.X, Is.GreaterThan(hero.X));
         Assert.That(rear.X, Is.LessThanOrEqualTo(hero.X - 28));
-        Assert.That(rear.Health, Is.EqualTo(32));
+        Assert.That(rear.Health, Is.EqualTo(rear.SpawnHealth));
         for (var tick = 0; tick < 100 && rear.State != FighterState.Attacking; tick++)
             game.Tick(default);
         Assert.That(rear.State, Is.EqualTo(FighterState.Attacking));

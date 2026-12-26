@@ -4,7 +4,7 @@ const cache=new Map();
 const source=document.createElement('canvas');
 const brush=source.getContext('2d');
 const scale=3;
-function paint(heap,ptr,w,h,style){
+function paint(heap,ptr,w,h,style,blade){
   source.width=w;source.height=h;
   const rgba=brush.createImageData(w,h);
   rgba.data.set(heap.subarray(ptr,ptr+w*h*4));
@@ -25,7 +25,13 @@ function paint(heap,ptr,w,h,style){
     let hash=Math.imul(i+1,2654435761);
     hash=Math.imul(hash^(hash>>>16),1274126177);
     const grain=((hash>>>24)-128)/12;
-    if(style==='arc'){
+    if(blade){
+      // Keep the bevel and the exact attack silhouette for each weapon.
+      const tone=.4+l/340;
+      pixels[i]=blade[0]*tone;
+      pixels[i+1]=blade[1]*tone;
+      pixels[i+2]=blade[2]*tone;
+    }else if(style==='arc'){
       pixels[i]=34+l*1.1;
       pixels[i+1]=101+l*.93;
       pixels[i+2]=240+l*.3;
@@ -70,6 +76,7 @@ export function lightning(ctx,w,h,seed){
   }
 }
 
+const bladeTints=[null,[155,229,255],[255,144,61],[255,230,110]];
 export function drawEffect(ctx,heap,ptr,sheet,id,palette,w,h,tick){
   if(palette===0x74 && id>=853 && id<=857)return mound(ctx,id,w,h);
   if(palette===0x8e || palette===0x8f)return gaze(ctx,id,h);
@@ -77,11 +84,11 @@ export function drawEffect(ctx,heap,ptr,sheet,id,palette,w,h,tick){
   const fire=sheet===-1 && (palette===0x45 || palette===0x24 || palette===0x26 ||
     palette===0x52 || id===518 || (id>=660 && id<=662));
   const style=arc?'arc':fire?'fire':sheet===-2?'camp':'solid';
-  const key=id*256+palette;
+  const key=id*1024+palette;
   let img=cache.get(key);
   if(!img){
     const height=id>=518 && id<=521?h*2:h;
-    img=paint(heap,ptr,w,height,style);
+    img=paint(heap,ptr,w,height,style,sheet===-5 && bladeTints[palette>>>8]);
     cache.set(key,img);
   }
   const phase=tick*.095+id;

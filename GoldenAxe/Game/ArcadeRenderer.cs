@@ -1552,7 +1552,7 @@ internal sealed partial class ArcadeRenderer
         if (WeaponSwipe.Sample(actor) is not { } swipe)
             return;
         if (TryEffect(screen, swipe.Frame, swipe.Palette, point.X + swipe.Dx, point.Y + swipe.Dy,
-            swipe.Flip, (byte)((opacity + 1) / 2), actor.Kind)) return;
+            swipe.Flip, (byte)((opacity + 1) / 2), actor.Kind, actor.Gear.Weapon)) return;
         screen.BeginTranslucentSprite((byte)((opacity + 1) / 2));
         Sprite(screen, swipe.Frame, swipe.Palette, point.X + swipe.Dx, point.Y + swipe.Dy, swipe.Flip);
         screen.EndTranslucentSprite();
@@ -2028,7 +2028,7 @@ internal sealed partial class ArcadeRenderer
             Poses.Add(new DisplayPose(new FighterArtwork(sheet, pose.Row, pose.Column), rect, actor.Facing,
                 (byte)(opacity * m_painting.Fade / 255), actor.Flash > 0, onFloor,
                 (byte)Math.Clamp(age * 255 / 120, 0, 255), struck, slam, Prone: pose.Column == 5,
-                Breath: IdleBreath(game, actor)));
+                Breath: IdleBreath(game, actor), Bar: EnemyBar.For(actor, game.TickCount)));
             screen.MarkPose(Poses.Count);
             return true;
         }
@@ -2041,7 +2041,7 @@ internal sealed partial class ArcadeRenderer
         var grounded = actor.Mount == null && Math.Abs(actor.Y - game.Ground(actor.X, actor.Z)) < 2;
         Poses.Add(new DisplayPose(art, bounds, flip ? 1 : -1, (byte)(opacity * m_painting.Fade / 255),
             actor.Flash > 0, grounded, stone, struck, actor.Palette, Prone: IsProne(actor),
-            Breath: IdleBreath(game, actor)));
+            Breath: IdleBreath(game, actor), Bar: EnemyBar.For(actor, game.TickCount)));
         screen.MarkPose(Poses.Count);
         return true;
     }
@@ -2049,7 +2049,7 @@ internal sealed partial class ArcadeRenderer
     // Keep multi-piece spells aligned to their full source rectangle. The browser
     // reads each palette variant once and caches the shaded effect at higher resolution.
     private bool TryEffect(PixelScreenData screen, int index, int palette, double x, double y, bool flip,
-        byte opacity, ActorKind? kind = null)
+        byte opacity, ActorKind? kind = null, int weaponTier = 0)
     {
         if (!CanPresent || index < 0 || index >= m_data.Frames.Length) return false;
         var frame = m_data.Frames[index];
@@ -2103,7 +2103,9 @@ internal sealed partial class ArcadeRenderer
             null or ActorKind.Food or ActorKind.Fireball or ActorKind.Flame => -1,
             _ => -5
         };
-        Poses.Add(new DisplayPose(new FighterArtwork(sheet, index, palette), bounds, flip ? -1 : 1,
+        // The swipe shares its original RGBA mask. Its high palette byte
+        // selects a separate cached blade tint in the browser.
+        Poses.Add(new DisplayPose(new FighterArtwork(sheet, index, palette | weaponTier << 8), bounds, flip ? -1 : 1,
             (byte)(opacity * m_painting.Fade / 255), false, false, Effect: pixels));
         screen.MarkPose(Poses.Count);
         return true;

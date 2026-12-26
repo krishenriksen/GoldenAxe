@@ -21,7 +21,17 @@ types.Mappings[".wasm"] = "application/wasm";
 types.Mappings[".dll"] = "application/octet-stream";
 types.Mappings[".dat"] = "application/octet-stream";
 types.Mappings[".blat"] = "application/octet-stream";
-app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = types });
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = types,
+    OnPrepareResponse = file =>
+    {
+        // Revalidate the entry point and code on navigation. Let the much
+        // larger artwork and audio stay in the normal browser cache.
+        if (Path.GetExtension(file.File.Name) is ".html" or ".js" or ".json" or ".dll")
+            file.Context.Response.Headers.CacheControl = "no-cache";
+    }
+});
 app.UseWebSockets();
 
 var waiting = new ConcurrentDictionary<string, Room>();

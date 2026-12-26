@@ -16,8 +16,8 @@ public class BloodSplashTests
         var enemy = game.Add(kind, kind == ActorKind.Skeleton ? Moves.Skeleton : Moves.Heninger,
             kind == ActorKind.Skeleton ? 0x71 : 0x18, health, game.Hero.X + 32, game.Hero.Z);
         enemy.Cooldown = 1000;
-        for (var t = 0; t < 40 && enemy.Health == health; t++) game.Tick(new GameInput(Attack:true));
-        Assert.That(enemy.Health, Is.LessThan(health));
+        for (var t = 0; t < 40 && enemy.Health == enemy.SpawnHealth; t++) game.Tick(new GameInput(Attack:true));
+        Assert.That(enemy.Health, Is.LessThan(enemy.SpawnHealth));
         return game;
     }
 

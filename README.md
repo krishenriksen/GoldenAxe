@@ -26,7 +26,7 @@ Select **Play solo** and let the opening seal fade. Press **S** at the title, us
 
 To watch the game play itself, leave the title screen idle for 15 seconds. The demo plays through all 21 stages with unlimited lives (∞). The hero still takes damage and respawns. After the final epilogue, the demo returns to the title. Press **S** during a demo battle to return to the title early.
 
-**Save** and **Load** use one checkpoint per browser profile and site address. A save records the start of the current battle, including the health, potions and lives you had then. Saving at camp records the preceding battle. Loading replaces the current game immediately. Clearing site data removes the checkpoint.
+**Save** and **Load** use one checkpoint per browser profile and site address. A save records the start of the current battle, including the equipment, health, potions and lives you had then. Saving at camp records the preceding battle. Loading replaces the current game immediately. Clearing site data removes the checkpoint.
 
 ### Online co-op
 
@@ -119,7 +119,25 @@ The browser accepts a keyboard, on-screen controls or a standard gamepad. Gamepa
 | Load a solo checkpoint | F9 | — |
 | Return from hero selection to the title | Esc | Back / View / Create |
 
-**Easy** gives four health bars, reduces enemy health by 25%, and prevents camp thieves from stealing your potions. **Arcade** is the default. Arcade and **Hard** give three health bars. Hard increases enemy health by 25%. Difficulty is included in saved games.
+**Easy** gives four health bars and prevents camp thieves from stealing your potions. **Arcade** is the default. Arcade and **Hard** give three health bars. Difficulty is included in saved games.
+
+Each enemy, including bosses, rolls its maximum health once when it spawns. For example, a soldier with 16 base HP gets **10–14 HP on Easy**, **14–18 on Arcade** and **20–24 on Hard**. In the expansions, party size scales the base health before the roll. Everyone in a co-op room sees the same result.
+
+Red bars above enemies show remaining health. The gold trail shows how much damage the last hit dealt. Expansion bosses with a named health meter keep it at the top of the screen.
+
+## Equipment drops
+
+Walk over glowing gear to equip it. The first defeated enemy drops a weapon, then drops rotate through shields, armor and weapons. Every other enemy drops gear, and knights, giants and bosses always drop gear when defeated on solid ground. Unclaimed gear disappears after 12 seconds or when left behind. Stage clear distributes remaining upgrades to eligible heroes.
+
+Each player has three independent slots. Ax and Tyris wield swords. Gilius uses axes. **Pause** to inspect the party’s equipment and bonuses. The ring around a shield fills as it recharges. A ready shield automatically blocks one frontal enemy melee strike on foot.
+
+| Tier | First stage | Melee damage bonus | Shield recharge | Armor reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Steel | 1 | +1 | 8 seconds | 15% |
+| Ember | 7 | +2 | 6 seconds | 25% |
+| Sun | 13 | +3 | 4 seconds | 35% |
+
+Armor rounds protection to whole health points and leaves at least one point of damage. Pits remain lethal. Weaker and duplicate items can restore up to 2 HP without replacing stronger gear. If players reach an item together, an upgrade takes priority over healing. Equipment survives respawns, camps and campaign crossings. Older saves start with empty slots.
 
 ## Hosting options
 

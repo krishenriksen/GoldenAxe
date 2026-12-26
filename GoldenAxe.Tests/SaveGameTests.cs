@@ -44,6 +44,15 @@ public class SaveGameTests
         m_campaign.SetKey(key, false);
     }
 
+    [Test]
+    public void EquipmentRoundTripsAndInvalidTiersAreRejected()
+    {
+        var checkpoint = new AreaCheckpoint(1, 2, 30, 2, 2, Gear: new Equipment(1, 2, 3));
+        Play(checkpoint);
+        m_store.Save(checkpoint with { Gear = new Equipment(4, 1, 1) });
+        Assert.That(m_store.Load(), Is.Null);
+    }
+
     private void Play(AreaCheckpoint checkpoint)
     {
         m_store.Save(checkpoint);

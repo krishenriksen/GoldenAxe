@@ -162,6 +162,10 @@ public class WidescreenCoopTests
         var second = new int[first.Length];
         a.CopyFrame(first);
         b.CopyFrame(second);
+        var enemies = a.DisplayGame.Actors.Where(f => f.IsEnemy).Select(f => (f.Id, f.SpawnHealth, f.Health)).ToArray();
+        Assert.That(enemies, Is.Not.Empty);
+        Assert.That(b.DisplayGame.Actors.Where(f => f.IsEnemy).Select(f => (f.Id, f.SpawnHealth, f.Health)),
+            Is.EqualTo(enemies));
         Assert.That(first.Distinct().Count(), Is.GreaterThan(50));
         var differences = Enumerable.Range(0, first.Length).Where(i => first[i] != second[i]).ToArray();
         Assert.That(differences, Is.Empty, $"Different pixels: {differences.Length} at " +

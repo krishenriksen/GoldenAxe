@@ -154,6 +154,25 @@ internal readonly record struct FighterArtwork(int Sheet, int Row, int Column)
 
 internal readonly record struct DisplayPose(FighterArtwork Art, System.Drawing.Rectangle Bounds, int Facing, byte Opacity, bool Flash, bool Grounded,
     byte Stone = 0, bool Struck = false, int Palette = 0, byte[] Effect = null, bool FlipY = false, bool Prone = false,
-    byte Breath = 0);
+    byte Breath = 0, EnemyBar Bar = default);
+
+// Both lengths use the same 0..255 scale. Zero health hides the bar.
+internal readonly record struct EnemyBar(byte Health, byte Trail)
+{
+    internal static EnemyBar For(Fighter actor, int tick)
+    {
+        // Named expansion bosses already have a dedicated meter in the HUD.
+        if (actor.SpawnHealth <= 0 || actor.Health <= 0 || actor.BossHealthLimit > 0 ||
+            actor.IsGone || actor.State is FighterState.Sleeping or FighterState.Dying or FighterState.Emerging)
+            return default;
+
+        byte Scale(int hp) => (byte)System.Math.Clamp(hp * 255 / actor.SpawnHealth, 1, 255);
+        byte health = Scale(actor.Health);
+        // Hold the old edge briefly, then drain it over a quarter of a second.
+        int remaining = System.Math.Clamp(21 - (tick - actor.LastDamageTick), 0, 15);
+        if (remaining == 0 || actor.HealthBeforeHit <= actor.Health) return new(health, health);
+        return new(health, (byte)(health + (Scale(actor.HealthBeforeHit) - health) * remaining / 15));
+    }
+}
 
 internal readonly record struct DisplaySurf(int Age, int Top, int Scroll, int Opacity);

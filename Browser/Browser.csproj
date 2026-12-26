@@ -14,4 +14,7 @@
   <ItemGroup>
     <EmbeddedResource Include="data.zip" LogicalName="data.zip"/>
   </ItemGroup>
+  <Target Name="VersionBrowserModules" AfterTargets="Publish">
+    <Exec Command="python3 &quot;$(MSBuildProjectDirectory)/version_modules.py&quot; &quot;$(PublishDir)wwwroot&quot;" />
+  </Target>
 </Project>

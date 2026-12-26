@@ -20,7 +20,7 @@ namespace GoldenAxe;
 /// <remarks>
 /// Enemy decisions are approximations; rendering and simulation have independent clocks.
 /// </remarks>
-internal sealed class Game
+internal sealed partial class Game
 {
     private const int FoodHealing = 16;
     internal const int HealthSlots = 3;
@@ -294,6 +294,7 @@ internal sealed class Game
             foreach (var player in onward.Players)
             {
                 var old = Players[player.PlayerIndex];
+                player.Gear = old.Gear;
                 if (!landing) player.Health = Math.Min(HeroHealthLimit, old.Health + HealthPerSlot);
                 player.Potions = Math.Min(player.Character.PotionCapacity, old.Potions + (landing ? 2 : 1));
             }
@@ -306,6 +307,7 @@ internal sealed class Game
         foreach (var player in Players)
         {
             var successor = next.Players[player.PlayerIndex];
+            successor.Gear = player.Gear;
             successor.Health = player.Health;
             successor.Potions = player.Potions;
         }
@@ -314,7 +316,7 @@ internal sealed class Game
 
     /// <summary>Captures what the player carries into an area. Take it as the area starts.</summary>
     internal AreaCheckpoint CreateCheckpoint() =>
-        new(AreaIndex, Array.IndexOf(HeroDefinition.All, Character), Hero.Health, Lives, Potions, Difficulty);
+        new(AreaIndex, Array.IndexOf(HeroDefinition.All, Character), Hero.Health, Lives, Potions, Difficulty, Hero.Gear);
 
     internal static Game StartFrom(AreaCheckpoint checkpoint, ArcadeData area, Random random = null)
     {
@@ -322,6 +324,7 @@ internal sealed class Game
         game.Hero.Health = checkpoint.Health;
         game.Lives = checkpoint.Lives;
         game.Potions = checkpoint.Potions;
+        game.Hero.Gear = checkpoint.Gear;
         if (game.Hero.Health == 0)
             game.Die(game.Hero);
         return game;
@@ -342,7 +345,12 @@ internal sealed class Game
         m_openingFinishedTick = null;
         EndStateTicks = 0;
         // The camp has its own clock; a previous respawn must not hide the sleeping hero.
-        foreach (var player in Players) player.RespawnTick = -1;
+        m_drops.Clear();
+        foreach (var player in Players)
+        {
+            player.RespawnTick = player.GearPickupTick = -1;
+            player.ShieldReadyTick = 0;
+        }
         m_hitFragments.Clear();
         m_blood.Clear();
         m_landingDust.Clear();
@@ -364,15 +372,25 @@ internal sealed class Game
     {
         var actor = new Fighter(++m_nextId, m_data, kind, moves, palette, hp) { X = x, Z = z, SpawnParameter = spawnParameter, Facing = -1, Cooldown = 35 + m_nextId * 13 % 45 };
         if (actor.IsEnemy)
-            actor.Health = Difficulty switch
-            {
-                Difficulty.Easy => Math.Max(1, (hp * 3 + 3) / 4),
-                Difficulty.Hard => Math.Max(1, (hp * 5 + 3) / 4),
-                _ => hp
-            };
+            actor.SpawnHealth = actor.Health = RollEnemyHealth(hp);
         actor.Y = Ground(x, z);
         Actors.Add(actor);
         return actor;
+    }
+
+    private int RollEnemyHealth(int baseHp)
+    {
+        if (baseHp <= 0) return 0;
+        // The encounter has already applied party scaling. Roll once on the shared
+        // simulation stream so every browser sees the same maximum, even offscreen.
+        int midpoint = Difficulty switch
+        {
+            Difficulty.Easy => (baseHp * 6 + 4) / 8,
+            Difficulty.Hard => (baseHp * 11 + 4) / 8,
+            _ => baseHp
+        };
+        int spread = baseHp / 8;
+        return Math.Max(1, m_random.Next(midpoint - spread, midpoint + spread + 1));
     }
 
     public double Ground(double x, double z)
@@ -650,6 +668,7 @@ internal sealed class Game
         }
         Actors.RemoveAll(a => a.IsGone && !a.IsHero);
         foreach (var player in Players) ClampPlayer(player);
+        if (m_drops.Count > 0) CollectEquipment();
         var body = Leader.Mount ?? Leader;
         if (IsCamp)
         {
@@ -703,7 +722,11 @@ internal sealed class Game
                 if (m_stopIndex < m_data.Stops.Length - 1)
                     m_stopIndex++;
                 else if (FinalWaveSpawned)
+                {
+                    // The last enemy can drop an upgrade just as the exit locks.
+                    CollectEquipment(clearing: true);
                     Complete = true;
+                }
                 m_clearTicks = 0;
             }
         }
@@ -1652,7 +1675,7 @@ internal sealed class Game
                 {
                     if (thrownByKnight)
                     {
-                        Damage(actor, m_data.Attacks[Moves.KnightThrow][1]);
+                        Damage(actor, actor.Gear.Absorb(m_data.Attacks[Moves.KnightThrow][1]));
                         EmitSound(actor.Health == 0 ? DeathVoice(actor) : ArcadeSound.CrushingBlow, actor);
                     }
                     actor.Y = knockdownFloor;
@@ -2561,8 +2584,10 @@ internal sealed class Game
                 EmitSound(ArcadeSound.Hammer, target);
             actor.Struck.Add(target.Id);
             actor.Connected = true;
+            if (attack[1] > 0 && BlockStrike(target, actor)) continue;
             ScatterHitFragments(actor, target.Rider ?? target, attack);
-            Hit(actor, target, attack[1], attack[0] >= 5, attack[0]);
+            int bonus = actor.IsHero && attack[1] > 0 ? actor.Gear.Weapon : 0;
+            Hit(actor, target, attack[1] + bonus, attack[0] >= 5, attack[0]);
         }
     }
 
@@ -2636,6 +2661,7 @@ internal sealed class Game
             return;
         }
         ReleaseGrab(target);
+        if (target.IsHero) damage = target.Gear.Absorb(damage);
         Damage(target, damage, source.X < target.X ? 1 : -1);
         if (target.Kind == ActorKind.Skeleton && (reaction is 1 or 2 || knock || target.Health == 0 || target.Hits >= 2))
             EmitSound(ArcadeSound.SkeletonHit, target);
@@ -2696,6 +2722,11 @@ internal sealed class Game
     private void Damage(Fighter target, int damage, int direction = 0)
     {
         var wasAlive = target.Health > 0;
+        if (target.IsEnemy && wasAlive && damage > 0)
+        {
+            target.HealthBeforeHit = target.Health;
+            target.LastDamageTick = TickCount;
+        }
         target.Health = Math.Max(0, target.Health - damage);
         if (wasAlive && damage > 0 && direction != 0) Bleed(target, direction);
         if (!wasAlive || target.Health > 0 || target.Kind != ActorKind.DeathAdder || AreaIndex != ArcadeData.AreaCount - 1)
@@ -2802,6 +2833,7 @@ internal sealed class Game
                 actor.SetState(FighterState.Gone);
             else if (actor.IsEnemy)
             {
+                DropEquipment(actor);
                 Bleed(actor, 0, pool: true);
                 actor.Flash = actor.Invulnerable = 0;
                 if (actor.Kind == ActorKind.DeathAdder && AreaIndex == ArcadeData.AreaCount - 1)

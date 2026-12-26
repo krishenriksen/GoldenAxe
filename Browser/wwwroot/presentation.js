@@ -1,6 +1,7 @@
 // The mask and the figures share the same world-space projection.
 // Composite at display resolution so the backdrop never goes through the sprite palette.
 import {drawHud,drawActors,drawPrompts,goSword,measurePoses} from './detail.js';
+import {drawLoot} from './equipment.js';
 import {collectPhoto,drawAlbum} from './album.js';
 import {drawSurf} from './surf.js';
 import {northernAir} from './north.js';
@@ -111,8 +112,10 @@ function rgba(c){return (c&0xff00ff00)|((c&255)<<16)|((c>>>16)&255)}
 export function present(ctx, game, runtime, src, width){
   const ptr=game.Presentation();
   const promptOffset=72+128*10;
-  const view=new Int32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,promptOffset+4+18);
-  const album=view.subarray(promptOffset+4);
+  const gearOffset=promptOffset+4+18;
+  const view=new Int32Array(runtime.Module.HEAPU8.buffer,ptr>>>0,gearOffset+31+12*5);
+  const album=view.subarray(promptOffset+4,gearOffset);
+  const gear=view.subarray(gearOffset);
   const card=view[0], opacity=view[1]/255;
   const map=card===4 || card===5;
   const key=card+':'+(card?view.subarray(0,map?4:18):view.subarray(view[7]?7:18,34)).join()+':'+background.canvas.width+':'+background.canvas.height;
@@ -135,12 +138,13 @@ export function present(ctx, game, runtime, src, width){
     else if(view[18] && view[20]>=10)riftAir(detail,view);
     if(view[7])drawReflections(detail,view,width);
     if(view[70])drawActors(detail,view,width,runtime.Module.HEAPU8);
+    if(view[34])drawLoot(detail,view,gear);
     if(view[3])drawSurf(detail,view,width);
   }
   if(album[0])collectPhoto(album,width,background,ctx,detail);
   if(album[1]>=0)drawAlbum(detail,album,width);
-  else if(!card && view[34])drawHud(detail,images[5],view,width);
-  drawPrompts(detail,view,promptOffset,width);
+  else if(!card && view[34])drawHud(detail,images[5],view,width,gear);
+  drawPrompts(detail,view,promptOffset,width,!card && view[34]?gear:null);
   if(album[1]>=0 || detail.canvas.style.opacity){
     const fade=album[1]>=0?String(album[2]/255):'';
     detail.canvas.style.opacity=fade;
