@@ -381,8 +381,7 @@ internal sealed partial class Game
     private int RollEnemyHealth(int baseHp)
     {
         if (baseHp <= 0) return 0;
-        // The encounter has already applied party scaling. Roll once on the shared
-        // simulation stream so every browser sees the same maximum, even offscreen.
+        // Roll once on the shared simulation stream, even for offscreen enemies.
         int midpoint = Difficulty switch
         {
             Difficulty.Easy => (baseHp * 6 + 4) / 8,
@@ -390,7 +389,14 @@ internal sealed partial class Game
             _ => baseHp
         };
         int spread = baseHp / 8;
-        return Math.Max(1, m_random.Next(midpoint - spread, midpoint + spread + 1));
+        int health = Math.Max(1, m_random.Next(midpoint - spread, midpoint + spread + 1));
+        // Use the room size throughout the battle, including during respawns.
+        return Players.Length switch
+        {
+            2 => health + (health + 1) / 2,
+            3 => health * 2,
+            _ => health
+        };
     }
 
     public double Ground(double x, double z)

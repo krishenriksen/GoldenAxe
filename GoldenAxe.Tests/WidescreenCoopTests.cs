@@ -133,6 +133,34 @@ public class WidescreenCoopTests
         }
     }
 
+    [TestCase(0)]
+    [TestCase(2)]
+    [TestCase(RiftCampaign.Foundry)]
+    [TestCase(NorthCampaign.Keep)]
+    public void PartySizeScalesTheSameEnemyRollExactlyOnce(int area)
+    {
+        var data = RiftCampaign.Includes(area) ? m_areas[0].RiftArea(area) : m_areas[area];
+        foreach (var difficulty in Enum.GetValues<Difficulty>())
+        {
+            int[] SpawnHealth(params int[] partners)
+            {
+                var game = new Game(data, random: new Random(715), difficulty: difficulty, partners: partners);
+                foreach (var spawn in data.Spawns.Where(s => s.IsEnemy))
+                    game.Spawn(spawn);
+                Assert.That(game.Players.All(p => p.Health == game.HeroHealthLimit), Is.True);
+                Assert.That(game.Actors.Where(a => a.IsMount).All(a => a.Health == 99), Is.True);
+                var enemies = game.Actors.Where(a => a.IsEnemy).ToArray();
+                Assert.That(enemies, Is.Not.Empty);
+                Assert.That(enemies.All(e => e.Health == e.SpawnHealth), Is.True);
+                return enemies.Select(e => e.Health).ToArray();
+            }
+
+            var solo = SpawnHealth();
+            Assert.That(SpawnHealth(1), Is.EqualTo(solo.Select(hp => (int)Math.Ceiling(hp * 1.5))));
+            Assert.That(SpawnHealth(1, 2), Is.EqualTo(solo.Select(hp => hp * 2)));
+        }
+    }
+
     [TestCase(2)]
     [TestCase(3)]
     public void NetworkReplayMatchesAcrossWidthsAndRenderingRates(int size)

@@ -36,6 +36,8 @@ To watch the game play itself, leave the title screen idle for 15 seconds. The d
 
 The game starts when the room fills. Stay together to scroll. Anyone can pause or advance the story. A player who falls with no spare lives can rejoin at the next camp if a teammate survives.
 
+Across all campaigns, enemies and bosses have **50% more health with two players** (rounded up) and **double health with three**. The room size sets this bonus for the whole run, even while a teammate is down. Enemy attacks deal the same damage as in solo play.
+
 **Rooms expire after ten minutes of waiting.** Leaving or losing the connection ends the session for everyone. Saving and loading are available in solo play only. See [hosting options](#hosting-options) for remote play and builds without Docker.
 
 ## Game previews
@@ -97,7 +99,7 @@ Each spell targets a fixed spot. Step away as soon as the warning appears. Both 
 
 </details>
 
-At the start of each expansion, the party regains full health and two spare lives. Each hero receives up to two extra potions. Between battles in an expansion, each hero recovers one health segment and one potion. Enemy health scales with party size.
+At the start of each expansion, the party regains full health and two spare lives. Each hero receives up to two extra potions. Between battles in an expansion, each hero recovers one health segment and one potion.
 
 After Stage 21, **First Light** tells the story of the voyage home. A quill then writes **Fin** on the northern chart beside your victorious party. Press **S** to advance each screen separately or let them play out. The celebration ends with a return to the title in solo play and closes the room in online co-op.
 
@@ -121,7 +123,7 @@ The browser accepts a keyboard, on-screen controls or a standard gamepad. Gamepa
 
 **Easy** gives four health bars and prevents camp thieves from stealing your potions. **Arcade** is the default. Arcade and **Hard** give three health bars. Difficulty is included in saved games.
 
-Each enemy, including bosses, rolls its maximum health once when it spawns. For example, a soldier with 16 base HP gets **10–14 HP on Easy**, **14–18 on Arcade** and **20–24 on Hard**. In the expansions, party size scales the base health before the roll. Everyone in a co-op room sees the same result.
+Each enemy, including bosses, rolls its maximum health once when it spawns. In solo play, a soldier with 16 base HP gets **10–14 HP on Easy**, **14–18 on Arcade** and **20–24 on Hard**. The [co-op bonus](#online-co-op) applies after the roll. Everyone in the room sees the same result.
 
 Red bars above enemies show remaining health. The gold trail shows how much damage the last hit dealt. Expansion bosses with a named health meter keep it at the top of the screen.
 

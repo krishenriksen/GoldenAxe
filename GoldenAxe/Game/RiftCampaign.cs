@@ -99,8 +99,7 @@ internal static class RiftCampaign
             Guardian => (ActorKind.ForgeBull, Moves.Brother, 0x38),
             _ => throw new ArgumentOutOfRangeException(nameof(entry))
         };
-        var hp = entry.Parameter * (game.Players.Length + 3) / 4;
-        var enemy = game.Add(kind, moves, palette, hp, entry.X, entry.Z);
+        var enemy = game.Add(kind, moves, palette, entry.Parameter, entry.X, entry.Z);
         enemy.Facing = entry.X < game.Leader.X ? 1 : -1;
         enemy.NextSpecial = 48 + enemy.Id * 7;
         if (game.Boss && kind is ActorKind.ForgeBull or ActorKind.Stormcaller or ActorKind.HollowKing)
